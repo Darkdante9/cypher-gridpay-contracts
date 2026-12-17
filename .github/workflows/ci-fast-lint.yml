@@ -44,3 +44,43 @@ jobs:
 
       - name: Clippy
         run: make clippy
+
+  action-pin-guard:
+    name: Verify GitHub Actions SHA Pinning
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Enforce 40-char SHA pinning on all external GitHub Actions
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, sys
+
+          ALLOWED_REUSABLE_TAGS = {
+              # SLSA generator requires an immutable release tag per builder verification spec.
+              "slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@v2.1.0",
+          }
+          uses_re = re.compile(r"^\s*-?\s*uses:\s*([^\s#]+)")
+          sha_re = re.compile(r"@[0-9a-f]{40}$")
+          violations = []
+
+          for path in sorted(pathlib.Path(".github").rglob("*.y*ml")):
+              for idx, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                  m = uses_re.match(line)
+                  if not m:
+                      continue
+                  ref = m.group(1).strip().strip("'\"")
+                  if ref.startswith("./") or ref in ALLOWED_REUSABLE_TAGS:
+                      continue
+                  if not sha_re.search(ref):
+                      violations.append(f"{path}:{idx}: unpinned action `{ref}`")
+
+          if violations:
+              print("Unpinned GitHub Actions detected:", file=sys.stderr)
+              for v in violations:
+                  print(f"  - {v}", file=sys.stderr)
+              sys.exit(1)
+          print("All external GitHub Actions are pinned to 40-character commit SHAs.")
+          PY
