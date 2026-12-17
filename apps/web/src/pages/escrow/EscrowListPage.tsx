@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useWallet } from '../../hooks/useWallet';
 import { useContract } from '../../hooks/useContract';
-import { useToast } from '../../hooks/useToast';
 
 /* ------------------------------------------------------------------ */
 /* Types                                                              */
@@ -131,12 +130,12 @@ function statusBadgeClass(status: string): string {
   return 'bg-slate-100 text-slate-700 border-slate-200';
 }
 
-function isObserver(escrow: EscrowSummary, viewer: string | null): boolean {
+function isObserver(escrow: EscrowSummary, viewer: string | null | undefined): boolean {
   if (!viewer) return false;
   return escrow.observers.some((o) => o.address.toLowerCase() === viewer.toLowerCase());
 }
 
-function isParticipant(escrow: EscrowSummary, viewer: string | null): boolean {
+function isParticipant(escrow: EscrowSummary, viewer: string | null | undefined): boolean {
   if (!viewer) return false;
   const v = viewer.toLowerCase();
   if (escrow.customer.toLowerCase() === v) return true;
@@ -150,9 +149,10 @@ function isParticipant(escrow: EscrowSummary, viewer: string | null): boolean {
 /* ------------------------------------------------------------------ */
 
 const EscrowListPage: React.FC = () => {
-  const { address: viewer, isConnected } = useWallet();
-  const { getContract } = useContract();
-  const { pushToast } = useToast();
+  const { address: viewer, connected: isConnected } = useWallet();
+  const { contract } = useContract();
+  const [notice, setNotice] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
 
   const [escrows, setEscrows] = useState<EscrowSummary[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
@@ -167,14 +167,14 @@ const EscrowListPage: React.FC = () => {
   /* -------------------------------------------------------------- */
 
   const loadEscrows = useCallback(async () => {
-    if (!isConnected || !viewer) {
+    if (!isConnected || !viewer || !contract) {
       setEscrows([]);
       return;
     }
     setLoading(true);
     setError(null);
     try {
-      const contract = getContract();
+
       const ids = new Set<string>();
 
       if (roleFilter === 'all' || roleFilter === 'customer') {
@@ -206,7 +206,7 @@ const EscrowListPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [getContract, isConnected, roleFilter, viewer]);
+  }, [contract, isConnected, roleFilter, viewer]);
 
   useEffect(() => {
     void loadEscrows();
@@ -218,42 +218,42 @@ const EscrowListPage: React.FC = () => {
 
   const handleAcceptBeneficiaryTransfer = useCallback(
     async (escrow: EscrowSummary) => {
-      if (!viewer) return;
+      if (!viewer || !contract) return;
       setActionPending(escrow.id);
       try {
-        const contract = getContract();
+
         const tx = await contract.accept_beneficiary_transfer(escrow.id, { signer: viewer });
         await tx.wait?.();
-        pushToast({ type: 'success', message: `Beneficiary transfer accepted for escrow #${escrow.id}` });
+        setNotice(`Beneficiary transfer accepted for escrow #${escrow.id}`);
         await loadEscrows();
       } catch (err: any) {
-        pushToast({ type: 'error', message: err?.message ?? 'Failed to accept beneficiary transfer' });
+        setError(err?.message ?? 'Failed to accept beneficiary transfer');
       } finally {
         setActionPending(null);
       }
     },
-    [getContract, loadEscrows, pushToast, viewer],
+    [contract, loadEscrows, viewer],
   );
 
   const handleProposeBeneficiaryTransfer = useCallback(
     async (escrow: EscrowSummary) => {
-      if (!viewer) return;
+      if (!viewer || !contract) return;
       const target = window.prompt('Enter the new beneficiary address:');
       if (!target) return;
       setActionPending(escrow.id);
       try {
-        const contract = getContract();
+
         const tx = await contract.propose_beneficiary_transfer(escrow.id, target, { signer: viewer });
         await tx.wait?.();
-        pushToast({ type: 'success', message: `Beneficiary transfer proposed for escrow #${escrow.id}` });
+        setNotice(`Beneficiary transfer proposed for escrow #${escrow.id}`);
         await loadEscrows();
       } catch (err: any) {
-        pushToast({ type: 'error', message: err?.message ?? 'Failed to propose beneficiary transfer' });
+        setError(err?.message ?? 'Failed to propose beneficiary transfer');
       } finally {
         setActionPending(null);
       }
     },
-    [getContract, loadEscrows, pushToast, viewer],
+    [contract, loadEscrows, viewer],
   );
 
   /* -------------------------------------------------------------- */
@@ -263,6 +263,7 @@ const EscrowListPage: React.FC = () => {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return escrows.filter((e) => {
+      if (statusFilter !== 'all' && e.status !== statusFilter) return false;
       if (kindFilter !== 'all' && e.kind !== kindFilter) return false;
       if (!q) return true;
       return (
@@ -273,7 +274,7 @@ const EscrowListPage: React.FC = () => {
         e.tokenSymbol.toLowerCase().includes(q)
       );
     });
-  }, [escrows, kindFilter, search]);
+  }, [escrows, kindFilter, search, statusFilter]);
 
   const totals = useMemo(() => {
     let locked = ZERO;
@@ -331,7 +332,12 @@ const EscrowListPage: React.FC = () => {
         <SummaryCard label="Vesting" value={String(totals.vesting)} />
       </section>
 
-      {/* Filters */}
+      {notice && <p role="status">{notice}</p>}
+      <label>Status <select value={statusFilter} onChange={event => setStatusFilter(event.target.value)}>
+        <option value="all">All statuses</option>
+        {[...new Set(escrows.map(escrow => escrow.status))].sort().map(status =>
+          <option key={status} value={status}>{status}</option>)}
+      </select></label>
       <section className="mb-4 flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center">
         <div className="flex items-center gap-2">
           <label htmlFor="role-filter" className="text-sm font-medium text-slate-700">

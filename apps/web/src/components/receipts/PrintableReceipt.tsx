@@ -1,4 +1,5 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { scValToNative, xdr } from '@stellar/stellar-sdk';
 
 export interface PrintableReceiptData {
   receiptId: string;
@@ -10,6 +11,13 @@ export interface PrintableReceiptData {
   timestamp: number;
   ledger?: number | null;
   memo?: string;
+  memoRedacted?: boolean;
+  stroops?: string;
+  tokenAddress?: string;
+  fxRateLock?: string;
+  milestones?: { id: string; description: string }[];
+  /** Full archived Payment ScVal XDR and state_hash read from CompactArchivedPayment. */
+  archiveProof?: { paymentXdr: string; stateHash: string };
   status?: string;
   network?: 'testnet' | 'mainnet';
   /** Canonical URL encoded by the verification QR. Defaults to Stellar Expert. */
@@ -107,13 +115,40 @@ const ReceiptQr: React.FC<{ url: string }> = ({ url }) => {
   );
 };
 
+function ReceiptVerification({ receipt }: { receipt: PrintableReceiptData }) {
+  const [status, setStatus] = useState('Checking on-chain commitment…');
+  useEffect(() => {
+    let active = true;
+    async function verify() {
+      const proof = receipt.archiveProof;
+      if (!proof) return;
+      try {
+        const bytes = Uint8Array.from(atob(proof.paymentXdr), ch => ch.charCodeAt(0));
+        const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+        const hex = Array.from(digest, n => n.toString(16).padStart(2, '0')).join('');
+        const payment = scValToNative(xdr.ScVal.fromXDR(proof.paymentXdr, 'base64'));
+        const matches = hex === proof.stateHash.toLowerCase() &&
+          String(payment.id) === receipt.receiptId && payment.customer === receipt.payer &&
+          payment.merchant === receipt.merchant && payment.token === receipt.tokenAddress &&
+          String(payment.amount) === receipt.stroops;
+        if (active) setStatus(matches ? 'Verified On-Chain' : 'Hash Mismatch');
+      } catch {
+        if (active) setStatus('Unable to verify receipt');
+      }
+    }
+    void verify();
+    return () => { active = false; };
+  }, [receipt]);
+  return <span role="status">{status}</span>;
+}
+
 export const PrintableReceipt: React.FC<PrintableReceiptProps> = ({
   receipt,
   onPrint,
   className,
 }) => {
   const network = receipt.network ?? 'testnet';
-  const auditUrl = defaultAuditUrl(receipt);
+  const auditUrl = defaultAuditUrl(receipt.memoRedacted ? { ...receipt, auditUrl: undefined } : receipt);
   const classes = ['printable-receipt', className].filter(Boolean).join(' ');
 
   return (
@@ -126,7 +161,7 @@ export const PrintableReceipt: React.FC<PrintableReceiptProps> = ({
 
       <header className="printable-receipt__header">
         <div>
-          <h2 className="printable-receipt__title">Payment receipt &amp; audit certificate</h2>
+          <h2 className="printable-receipt__title">{receipt.milestones ? 'Escrow audit certificate' : 'Payment receipt'}</h2>
           <p className="printable-receipt__receipt-id">Receipt {receipt.receiptId}</p>
         </div>
         <button
@@ -178,10 +213,12 @@ export const PrintableReceipt: React.FC<PrintableReceiptProps> = ({
           <dt>Network</dt>
           <dd>{network}</dd>
         </div>
-        {receipt.memo && (
+        {receipt.stroops !== undefined && <div><dt>Stroops</dt><dd>{receipt.stroops}</dd></div>}
+        {receipt.fxRateLock && <div><dt>Locked FX rate</dt><dd>{receipt.fxRateLock}</dd></div>}
+        {(receipt.memoRedacted || receipt.memo) && (
           <div>
             <dt>Memo</dt>
-            <dd>{receipt.memo}</dd>
+            <dd>{receipt.memoRedacted ? 'Redacted' : receipt.memo}</dd>
           </div>
         )}
         <div className="printable-receipt__hash-row">
@@ -190,10 +227,14 @@ export const PrintableReceipt: React.FC<PrintableReceiptProps> = ({
         </div>
       </dl>
 
+      {receipt.milestones && <ul aria-label="Escrow milestones">{receipt.milestones.map(m =>
+        <li key={m.id}>{m.description}</li>)}</ul>}
       <footer className="printable-receipt__footer">
         <ReceiptQr url={auditUrl} />
         <div className="printable-receipt__verification">
           <h3>Verify this receipt</h3>
+          {receipt.archiveProof && <ReceiptVerification key={JSON.stringify([receipt.archiveProof,
+            receipt.receiptId, receipt.payer, receipt.merchant, receipt.tokenAddress, receipt.stroops])} receipt={receipt} />}
           <p>Scan the code or open the canonical verification URL:</p>
           <a className="mono printable-receipt__audit-link" href={auditUrl}>
             {auditUrl}

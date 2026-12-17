@@ -842,6 +842,7 @@ export type StreamConnectionStatus =
 
 export interface StreamManagerOptions {
   wsUrl?: string;
+  sseUrl?: string;
   rpc: EventRpc;
   filters: ContractEventFilter[];
   startCursor?: string;
@@ -926,26 +927,29 @@ export class ContractEventStreamManager {
       this.setStatus("reconnecting");
       const g = globalThis as { WebSocket?: new (url: string) => any; setTimeout?: (fn: () => void, ms: number) => unknown; clearTimeout?: (t: unknown) => void };
       if (typeof g.WebSocket === "undefined") {
-        this.startPollingFallback();
+        this.connectEventSource();
         return;
       }
 
       const ws = new g.WebSocket(this.options.wsUrl!);
       this.socket = ws;
 
-      const connectTimeout = g.setTimeout?.(() => {
-        if (ws.readyState !== 1) { // 1 = OPEN
-          try { ws.close(); } catch { /* ignore */ }
-          this.startPollingFallback();
-        }
-      }, 5000);
+      const fallback = () => {
+        if (!this.isRunning || this.socket !== ws) return;
+        this.socket = null;
+        ws.close();
+        this.connectEventSource();
+      };
+      const connectTimeout = g.setTimeout?.(fallback, 5000);
 
       ws.onopen = () => {
+        if (!this.isRunning || this.socket !== ws) return;
         if (connectTimeout) g.clearTimeout?.(connectTimeout);
         this.setStatus("connected");
       };
 
       ws.onmessage = (event: { data: unknown }) => {
+        if (!this.isRunning || this.socket !== ws) return;
         try {
           const raw = JSON.parse(typeof event.data === "string" ? event.data : String(event.data));
           if (raw.type === "ledger" && typeof raw.ledger === "number") {
@@ -960,18 +964,43 @@ export class ContractEventStreamManager {
 
       ws.onerror = () => {
         if (connectTimeout) g.clearTimeout?.(connectTimeout);
-        this.startPollingFallback();
+        fallback();
       };
-
-      ws.onclose = () => {
-        if (connectTimeout) g.clearTimeout?.(connectTimeout);
-        if (this.isRunning && this.status !== "polling") {
-          this.startPollingFallback();
-        }
-      };
+      ws.onclose = ws.onerror;
     } catch {
-      this.startPollingFallback();
+      this.connectEventSource();
     }
+  }
+
+  private connectEventSource(): void {
+    if (!this.isRunning) return;
+    if (this.options.sseUrl && typeof EventSource !== "undefined") {
+      try {
+        const source = new EventSource(this.options.sseUrl);
+        this.socket = source;
+        source.onopen = () => this.setStatus("connected");
+        source.onmessage = ({ data }) => {
+          if (this.socket !== source || !this.isRunning) return;
+          try {
+            const message = JSON.parse(data);
+            if (message.event) this.handleIncomingRawEvent(message.event);
+            else if (typeof message.ledger === "number") this.options.onLedgerUpdate?.(message.ledger);
+          } catch {
+            // Ignore malformed feed messages.
+          }
+        };
+        source.onerror = () => {
+          if (this.socket !== source || !this.isRunning) return;
+          source.close();
+          this.socket = null;
+          this.startPollingFallback();
+        };
+        return;
+      } catch {
+        // An unavailable event feed falls back to the configured RPC.
+      }
+    }
+    this.startPollingFallback();
   }
 
   public startPollingFallback(): void {
@@ -1034,8 +1063,9 @@ export class ContractEventStreamManager {
   }
 
   private handleIncomingRawEvent(eventRecord: any): void {
+    if (!this.isRunning) return;
     const key = eventRecord.id || eventRecord.pagingToken;
-    if (!key || !this.deduplicator.add(key)) {
+    if (!key || !this.deduplicator.add(JSON.stringify([eventRecord.ledger, key]))) {
       return; // Deduplicated
     }
 

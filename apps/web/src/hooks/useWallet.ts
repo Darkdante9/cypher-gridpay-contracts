@@ -1,27 +1,33 @@
-/**
- * useWallet.ts
- *
- * Minimal wallet hook stub for the GridPay web app.
- * Integrations with actual wallet adapters (Freighter, WalletConnect, etc.)
- * are wired up at the application shell level; this module provides the
- * shared interface consumed by all pages and components.
- *
- * Replace the stub implementation with the real adapter when the wallet
- * integration layer is added (see issue #355 and companion issues).
- */
-
-import { useState } from "react";
+import { useState } from 'react'
+import { getNetworkDetails, requestAccess, signTransaction } from '@stellar/freighter-api'
 
 export interface UseWalletResult {
-  /** Connected Stellar account public key (G...), or undefined when not connected. */
-  address: string | undefined;
-  /** True when a wallet is connected and the address is available. */
-  connected: boolean;
+  address?: string
+  connected: boolean
+  connect?: () => Promise<void>
+  networkPassphrase?: string
+  rpcUrl?: string
+  signTransaction?: (xdr: string) => Promise<string>
 }
 
-/** Returns the active wallet state from the nearest WalletProvider context. */
 export function useWallet(): UseWalletResult {
-  // Stub: always disconnected until a real provider is wired up.
-  const [address] = useState<string | undefined>(undefined);
-  return { address, connected: Boolean(address) };
+  const [wallet, setWallet] = useState<Omit<UseWalletResult, 'connected'>>({})
+  async function connect() {
+    const account = await requestAccess()
+    if (account.error || !account.address) throw new Error(account.error?.message || 'Wallet access was declined.')
+    const network = await getNetworkDetails()
+    if (network.error || !network.sorobanRpcUrl) throw new Error('The wallet network needs a Soroban RPC endpoint.')
+    const address = account.address
+    const networkPassphrase = network.networkPassphrase
+    setWallet({ address, networkPassphrase, rpcUrl: network.sorobanRpcUrl,
+      async signTransaction(xdr) {
+        const result = await signTransaction(xdr, { address, networkPassphrase })
+        if (result.error || !result.signedTxXdr || result.signerAddress !== address) {
+          throw new Error(result.error?.message || 'Wallet signature unavailable.')
+        }
+        return result.signedTxXdr
+      },
+    })
+  }
+  return { ...wallet, connected: Boolean(wallet.address), connect }
 }
