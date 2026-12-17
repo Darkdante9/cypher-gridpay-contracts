@@ -51,7 +51,6 @@ export {
   ErrorRecoveryCard,
   RawErrorRecoveryCard,
   parseGridPayError,
-  GRIDPAY_ERROR_CATALOGUE,
 } from "./components/states";
 
 export type {
@@ -66,6 +65,8 @@ export type {
   ArchivedEntryBannerProps,
   ArchivedInlineBadgeProps,
   GridPayError,
+  DecodedGridPayError,
+  ErrorRecoveryInput,
   ErrorSeverity,
   ErrorRetryability,
   RawError,

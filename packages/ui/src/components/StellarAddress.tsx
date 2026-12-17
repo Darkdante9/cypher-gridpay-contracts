@@ -134,6 +134,7 @@ export function StellarAddress({
         onMouseEnter={() => setRevealed(true)}
         onMouseLeave={() => setRevealed(false)}
         title={address.trim()}
+        aria-label={address.trim()}
         style={{
           fontFamily:
             'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',

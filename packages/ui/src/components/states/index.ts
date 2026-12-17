@@ -62,11 +62,12 @@ export {
   ErrorRecoveryCard,
   RawErrorRecoveryCard,
   parseGridPayError,
-  GRIDPAY_ERROR_CATALOGUE,
 } from "./ErrorRecoveryCard";
 
 export type {
   GridPayError,
+  DecodedGridPayError,
+  ErrorRecoveryInput,
   ErrorSeverity,
   ErrorRetryability,
   RawError,
