@@ -46,6 +46,14 @@ jobs:
           python-version: "3.11"
       - name: Verify error catalog is in sync
         run: python3 scripts/generate-error-catalog.py --check
+      - name: Verify Soroban contract ABI snapshots
+        run: |
+          python3 scripts/check-abi-drift.py --self-test
+          if [[ "${{ contains(github.event.pull_request.labels.*.name, 'breaking-abi') }}" == "true" ]]; then
+            python3 scripts/check-abi-drift.py --allow-breaking
+          else
+            python3 scripts/check-abi-drift.py
+          fi
       - name: Checkout code
         uses: actions/checkout@v7
 
