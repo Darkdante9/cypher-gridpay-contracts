@@ -26,6 +26,7 @@ variable "region" {
   default = "us-east-1"
 }
 variable "rpc_ami_id" { type = string }
+variable "rpc_acm_certificate_arn" { type = string }
 variable "admin_role_arn" { type = string }
 variable "signer_role_arns" { type = map(string) }
 
@@ -53,13 +54,18 @@ module "networking" {
 }
 
 module "soroban_rpc" {
-  source    = "../../modules/soroban-rpc"
-  name      = "${local.name}-rpc"
-  vpc_id    = module.networking.vpc_id
-  vpc_cidr  = module.networking.vpc_cidr
-  subnet_id = module.networking.private_subnet_ids[0]
-  ami_id    = var.rpc_ami_id
-  network   = "testnet"
+  source              = "../../modules/soroban-rpc"
+  name                = "${local.name}-rpc"
+  vpc_id              = module.networking.vpc_id
+  vpc_cidr            = module.networking.vpc_cidr
+  subnet_ids          = module.networking.private_subnet_ids
+  ami_id              = var.rpc_ami_id
+  acm_certificate_arn = var.rpc_acm_certificate_arn
+  kms_key_arn         = aws_kms_key.data.arn
+  network             = "testnet"
+  min_size            = 1
+  desired_capacity    = 1
+  max_size            = 2
 }
 
 module "data_plane" {
@@ -79,6 +85,7 @@ module "kms_signers" {
 }
 
 output "soroban_rpc_url" { value = module.soroban_rpc.rpc_url }
+output "soroban_rpc_security_group_id" { value = module.soroban_rpc.rpc_security_group_id }
 output "postgres_endpoint" { value = module.data_plane.postgres_endpoint }
 output "redis_endpoint" { value = module.data_plane.redis_primary_endpoint }
 output "signer_key_arns" { value = module.kms_signers.key_arns }
