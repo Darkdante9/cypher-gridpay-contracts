@@ -71,17 +71,19 @@ export interface StakeReputationPanelProps {
   /** Connected wallet address. */
   walletAddress: string | null;
   /** Whether the connected wallet is a registered arbitrator. */
-  isArbitrator: boolean;
+  isArbitrator?: boolean;
+  /** Read-only mode flag. */
+  readOnly?: boolean;
   /** Current stake info, or null if none. */
-  stake: ArbitratorStake | null;
+  stake?: ArbitratorStake | null;
   /** Reputation decay configuration. */
-  decayConfig: ReputationDecayConfig | null;
+  decayConfig?: ReputationDecayConfig | null;
   /** Current reputation snapshot. */
-  reputation: ArbitratorReputation | null;
+  reputation?: ArbitratorReputation | null;
   /** Top arbitrators leaderboard. */
-  topArbitrators: TopArbitrator[];
+  topArbitrators?: TopArbitrator[];
   /** Historical ruling coherence metrics. */
-  coherence: CoherenceMetrics | null;
+  coherence?: CoherenceMetrics | null;
   /** Whether the panel is in a loading state. */
   loading?: boolean;
   /** Error message to display, if any. */
@@ -150,12 +152,13 @@ function computeProjectedDecay(
 
 export const StakeReputationPanel: React.FC<StakeReputationPanelProps> = ({
   walletAddress,
-  isArbitrator,
-  stake,
-  decayConfig,
-  reputation,
-  topArbitrators,
-  coherence,
+  isArbitrator = false,
+  readOnly = false,
+  stake = null,
+  decayConfig = null,
+  reputation = null,
+  topArbitrators = [],
+  coherence = null,
   loading = false,
   error = null,
   onDepositStake,
@@ -225,7 +228,7 @@ export const StakeReputationPanel: React.FC<StakeReputationPanelProps> = ({
     }
   }, [depositAmount, onDepositStake]);
 
-  const canDeposit = Boolean(isArbitrator && walletAddress && onDepositStake && !depositing);
+  const canDeposit = Boolean(!readOnly && isArbitrator && walletAddress && onDepositStake && !depositing);
 
   const slashingRiskLabel: Record<typeof slashingRisk, string> = {
     none: 'No active stake',

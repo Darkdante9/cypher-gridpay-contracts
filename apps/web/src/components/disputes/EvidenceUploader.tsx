@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { stripExifFromImage } from "../../utils/exifStripper";
+import { stripImageMetadata } from "../../utils/exifStripper";
 
 /**
  * EvidenceUploader
@@ -57,14 +57,18 @@ export interface EvidenceCommitment {
 
 export interface EvidenceUploaderProps {
   /** Which on-chain record this evidence is attached to. */
-  kind: EvidenceKind;
+  kind?: EvidenceKind;
+  /** Optional case identifier (used by DisputeWorkspace). */
+  caseId?: string;
   /** Identifier of the dispute / refund record on-chain. */
   recordId: string;
+  /** Existing commitments already submitted on-chain. */
+  existingCommitments?: string[];
   /**
    * Uploads a content-addressed blob to the backend evidence API and returns
    * a storage reference. The backend is expected to verify the CID.
    */
-  uploadEvidence: (params: {
+  uploadEvidence?: (params: {
     kind: EvidenceKind;
     recordId: string;
     cid: string;
@@ -77,11 +81,13 @@ export interface EvidenceUploaderProps {
    * Submits the commitment hash on-chain. Called once per accepted file after
    * a successful backend upload.
    */
-  submitCommitment: (params: {
+  submitCommitment?: (params: {
     kind: EvidenceKind;
     recordId: string;
     commitment: EvidenceCommitment;
   }) => Promise<void>;
+  /** Optional batch commitment callback (used by DisputeWorkspace). */
+  onSubmitCommitments?: (commitments: string[]) => Promise<void> | void;
   /** Optional callback fired whenever the set of commitments changes. */
   onCommitmentsChange?: (commitments: EvidenceCommitment[]) => void;
   /** Optional disabled flag (e.g. deadline passed). */
@@ -93,6 +99,10 @@ export interface EvidenceUploaderProps {
 interface PendingFile {
   id: string;
   file: File;
+  previewUrl?: string;
+  exifStripped?: boolean;
+  previewSha256?: string;
+  previewCid?: string;
   status: "queued" | "processing" | "uploading" | "submitting" | "done" | "error";
   error?: string;
   commitment?: EvidenceCommitment;
@@ -264,12 +274,21 @@ export function validateEvidenceBatch(
 // Content preparation (EXIF stripping)
 // ---------------------------------------------------------------------------
 
-async function prepareContent(file: File): Promise<{ blob: Blob; mimeType: string }> {
+async function prepareContent(
+  file: File,
+): Promise<{ blob: Blob; bytes?: Uint8Array; mimeType: string; exifStripped: boolean }> {
   const mime = (file.type || "").toLowerCase();
   if (isImageMime(mime)) {
     try {
-      const stripped = await stripExifFromImage(file);
-      return { blob: stripped, mimeType: stripped.type || mime };
+      const sanitized = await stripImageMetadata(file);
+      const copy = new Uint8Array(sanitized.bytes);
+      const blob = new Blob([copy.buffer], { type: sanitized.mimeType || mime });
+      return {
+        blob,
+        bytes: copy,
+        mimeType: sanitized.mimeType || mime,
+        exifStripped: sanitized.reencoded,
+      };
     } catch {
       // If EXIF stripping fails for any reason, refuse to upload the raw image
       // to avoid leaking metadata (privacy invariant).
@@ -278,7 +297,14 @@ async function prepareContent(file: File): Promise<{ blob: Blob; mimeType: strin
       );
     }
   }
-  return { blob: file, mimeType: mime || "application/octet-stream" };
+  return { blob: file, mimeType: mime || "application/octet-stream", exifStripped: false };
+}
+
+async function readBlobBytes(blob: Blob): Promise<ArrayBuffer> {
+  if (typeof blob.arrayBuffer === "function") {
+    return blob.arrayBuffer();
+  }
+  return new Response(blob).arrayBuffer();
 }
 
 // ---------------------------------------------------------------------------
@@ -292,10 +318,12 @@ function nextId(): string {
 }
 
 export const EvidenceUploader: React.FC<EvidenceUploaderProps> = ({
-  kind,
+  kind = "escrow_dispute",
   recordId,
+  existingCommitments,
   uploadEvidence,
   submitCommitment,
+  onSubmitCommitments,
   onCommitmentsChange,
   disabled = false,
   disabledReason,
@@ -305,11 +333,19 @@ export const EvidenceUploader: React.FC<EvidenceUploaderProps> = ({
   const [isDragging, setIsDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const mountedRef = useRef(true);
+  const previewUrlsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     mountedRef.current = true;
+    const urls = previewUrlsRef.current;
     return () => {
       mountedRef.current = false;
+      for (const url of urls) {
+        if (typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
+          URL.revokeObjectURL(url);
+        }
+      }
+      urls.clear();
     };
   }, []);
 
@@ -336,7 +372,7 @@ export const EvidenceUploader: React.FC<EvidenceUploaderProps> = ({
         updatePending(id, { status: "processing", error: undefined });
 
         // 1. Strip EXIF / metadata (images only) before hashing.
-        const { blob, mimeType } = await prepareContent(file);
+        const { blob, bytes, mimeType, exifStripped } = await prepareContent(file);
 
         // Re-validate size after stripping (should be <= original, but be safe).
         if (blob.size > EVIDENCE_LIMITS.MAX_FILE_SIZE_BYTES) {
@@ -344,20 +380,30 @@ export const EvidenceUploader: React.FC<EvidenceUploaderProps> = ({
         }
 
         // 2. Compute deterministic SHA-256 + CIDv1 in-browser.
-        const buffer = await blob.arrayBuffer();
-        const { sha256, cid } = await computeContentHashes(buffer);
+        const data = bytes ?? (await readBlobBytes(blob));
+        const { sha256, cid } = await computeContentHashes(data);
+
+        if (mountedRef.current) {
+          updatePending(id, {
+            exifStripped,
+            previewSha256: sha256,
+            previewCid: cid,
+          });
+        }
 
         // 3. Upload content-addressed blob to backend evidence API.
         updatePending(id, { status: "uploading" });
-        const { storageRef } = await uploadEvidence({
-          kind,
-          recordId,
-          cid,
-          sha256,
-          fileName: file.name,
-          mimeType,
-          blob,
-        });
+        const { storageRef } = uploadEvidence
+          ? await uploadEvidence({
+              kind,
+              recordId,
+              cid,
+              sha256,
+              fileName: file.name,
+              mimeType,
+              blob,
+            })
+          : { storageRef: `local://${cid}` };
         if (!storageRef) {
           throw new Error("Backend did not return a storage reference.");
         }
@@ -373,7 +419,11 @@ export const EvidenceUploader: React.FC<EvidenceUploaderProps> = ({
 
         // 4. Submit the commitment hash on-chain.
         updatePending(id, { status: "submitting" });
-        await submitCommitment({ kind, recordId, commitment });
+        if (submitCommitment) {
+          await submitCommitment({ kind, recordId, commitment });
+        } else if (onSubmitCommitments) {
+          await onSubmitCommitments([commitment.sha256]);
+        }
 
         if (mountedRef.current) {
           updatePending(id, { status: "done", commitment });
@@ -385,7 +435,7 @@ export const EvidenceUploader: React.FC<EvidenceUploaderProps> = ({
         }
       }
     },
-    [kind, recordId, uploadEvidence, submitCommitment, updatePending],
+    [kind, recordId, uploadEvidence, submitCommitment, onSubmitCommitments, updatePending],
   );
 
   const handleFiles = useCallback(
@@ -401,11 +451,21 @@ export const EvidenceUploader: React.FC<EvidenceUploaderProps> = ({
 
       if (accepted.length === 0) return;
 
-      const entries: PendingFile[] = accepted.map((file) => ({
-        id: nextId(),
-        file,
-        status: "queued",
-      }));
+      const entries: PendingFile[] = accepted.map((file) => {
+        const previewUrl =
+          typeof URL !== "undefined" && typeof URL.createObjectURL === "function"
+            ? URL.createObjectURL(file)
+            : undefined;
+        if (previewUrl) {
+          previewUrlsRef.current.add(previewUrl);
+        }
+        return {
+          id: nextId(),
+          file,
+          previewUrl,
+          status: "queued",
+        };
+      });
 
       setPending((prev) => [...prev, ...entries]);
 
@@ -455,7 +515,16 @@ export const EvidenceUploader: React.FC<EvidenceUploaderProps> = ({
   }, []);
 
   const removeEntry = useCallback((id: string) => {
-    setPending((prev) => prev.filter((p) => p.id !== id));
+    setPending((prev) => {
+      const target = prev.find((p) => p.id === id);
+      if (target?.previewUrl) {
+        if (typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
+          URL.revokeObjectURL(target.previewUrl);
+        }
+        previewUrlsRef.current.delete(target.previewUrl);
+      }
+      return prev.filter((p) => p.id !== id);
+    });
   }, []);
 
   const retryEntry = useCallback(
@@ -539,6 +608,16 @@ export const EvidenceUploader: React.FC<EvidenceUploaderProps> = ({
         </ul>
       )}
 
+      {existingCommitments && existingCommitments.length > 0 && (
+        <ul className="evidence-uploader__existing" data-testid="existing-commitments">
+          {existingCommitments.map((hash) => (
+            <li key={hash}>
+              <code>{hash}</code>
+            </li>
+          ))}
+        </ul>
+      )}
+
       {pending.length > 0 && (
         <ul className="evidence-uploader__list" data-testid="evidence-list">
           {pending.map((entry) => (
@@ -549,17 +628,28 @@ export const EvidenceUploader: React.FC<EvidenceUploaderProps> = ({
                   {(entry.file.size / 1024).toFixed(1)} KiB
                 </span>
                 <span className="evidence-uploader__status">{renderStatus(entry)}</span>
+                {entry.exifStripped && (
+                  <span className="evidence-uploader__badge" data-testid="exif-stripped-badge">
+                    EXIF stripped
+                  </span>
+                )}
               </div>
 
-              {entry.commitment && (
+              {(entry.commitment || entry.previewSha256) && (
                 <div className="evidence-uploader__commitment">
-                  <div>
-                    <span className="label">CID:</span>{" "}
-                    <code data-testid="evidence-cid">{entry.commitment.cid}</code>
-                  </div>
+                  {(entry.commitment?.cid || entry.previewCid) && (
+                    <div>
+                      <span className="label">CID:</span>{" "}
+                      <code data-testid="evidence-cid">
+                        {entry.commitment?.cid ?? entry.previewCid}
+                      </code>
+                    </div>
+                  )}
                   <div>
                     <span className="label">SHA-256:</span>{" "}
-                    <code data-testid="evidence-sha256">{entry.commitment.sha256}</code>
+                    <code data-testid="evidence-sha256">
+                      {entry.commitment?.sha256 ?? entry.previewSha256}
+                    </code>
                   </div>
                 </div>
               )}
