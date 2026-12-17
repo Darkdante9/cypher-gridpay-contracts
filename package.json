@@ -1,0 +1,29 @@
+{
+  "name": "cypher-gridpay",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Cypher GridPay monorepo",
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "sdk/typescript",
+    "services/*",
+    "ops/ttl-keeper",
+    "tests/frontend-e2e",
+    "docs-site"
+  ],
+  "scripts": {
+    "build:all": "npm run build --workspaces --if-present",
+    "typecheck:all": "npm run typecheck --workspaces --if-present",
+    "test:js": "npm run test --workspaces --if-present",
+    "lint:js": "npm run lint --workspaces --if-present"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "~5.8.3",
+    "vitest": "^3.0.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
