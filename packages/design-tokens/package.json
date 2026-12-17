@@ -12,7 +12,7 @@
   },
   "scripts": {
     "build": "node style-dictionary.config.mjs && tsc",
-    "test": "npm run build && node contrast.test.mjs"
+    "test": "npm run build && node contrast.test.mjs && node token-sync.test.mjs"
   },
   "devDependencies": {
     "style-dictionary": "5.8.0",
