@@ -74,6 +74,19 @@ test("generatePySnippet generates valid Python SDK code with Pythonic booleans a
   assert.ok(snippet.includes('"deposit": "5000000"'));
 });
 
+test("generatePySnippet escapes quotes and newlines in string args", () => {
+  const snippet = generatePySnippet({
+    contract: "Payment",
+    method: "initiate_payment",
+    args: {
+      memo: 'he said "hi"\nline2',
+    },
+    network: "testnet",
+  });
+
+  assert.ok(snippet.includes('"memo": "he said \\"hi\\"\\nline2"'));
+});
+
 test("generateCliSnippet produces formatted stellar contract invoke command", () => {
   const snippet = generateCliSnippet({
     contract: "Admin",
@@ -87,7 +100,7 @@ test("generateCliSnippet produces formatted stellar contract invoke command", ()
 
   assert.equal(
     snippet,
-    "stellar contract invoke --id <CONTRACT_ID> --source <KEY> --network testnet -- set_system_pause --paused false --reason maintenance"
+    "stellar contract invoke --id '<CONTRACT_ID>' --source '<KEY>' --network 'testnet' -- set_system_pause --paused 'false' --reason 'maintenance'"
   );
 });
 
@@ -101,6 +114,55 @@ test("generateCliSnippet handles empty args gracefully", () => {
 
   assert.equal(
     snippet,
-    "stellar contract invoke --id <CONTRACT_ID> --source <KEY> --network standalone -- get_version"
+    "stellar contract invoke --id '<CONTRACT_ID>' --source '<KEY>' --network 'standalone' -- get_version"
+  );
+});
+
+test("generateCliSnippet safely escapes shell metacharacters in arguments", () => {
+  const snippet = generateCliSnippet({
+    contract: "Payment",
+    method: "initiate_payment",
+    args: {
+      memo: "$(whoami)",
+      note: "`id`",
+      cmd: "a; rm -rf /",
+      quote: "it's",
+      multi: "line1\nline2",
+    },
+    network: "testnet",
+  });
+
+  // Every dangerous value must be wrapped in single quotes with embedded quotes escaped.
+  assert.ok(snippet.includes("--memo '$(whoami)'"));
+  assert.ok(snippet.includes("--note '`id`'"));
+  assert.ok(snippet.includes("--cmd 'a; rm -rf /'"));
+  assert.ok(snippet.includes("--quote 'it'\\''s'"));
+  assert.ok(snippet.includes("--multi 'line1\nline2'"));
+});
+
+test("generateCliSnippet rejects control characters in CLI identifiers", () => {
+  assert.throws(() =>
+    generateCliSnippet({
+      contract: "Payment",
+      method: "initiate_payment\u0000",
+      args: {},
+      network: "testnet",
+    })
+  );
+  assert.throws(() =>
+    generateCliSnippet({
+      contract: "Payment",
+      method: "initiate_payment",
+      args: {},
+      network: "testnet\n",
+    })
+  );
+  assert.throws(() =>
+    generateCliSnippet({
+      contract: "Pay;ment",
+      method: "initiate_payment",
+      args: {},
+      network: "testnet",
+    })
   );
 });
