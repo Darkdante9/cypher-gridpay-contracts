@@ -1,0 +1,46 @@
+{
+  "nav": {
+    "dashboard": "Dashboard",
+    "payments": "Payments",
+    "merchants": "Merchants",
+    "wallet": "Wallet",
+    "settings": "Settings",
+    "language": "Language"
+  },
+  "checkout": {
+    "title": "Checkout",
+    "subtotal": "Subtotal",
+    "tax": "Tax",
+    "total": "Total",
+    "payNow": "Pay now",
+    "processing": "Processing payment...",
+    "success": "Payment successful",
+    "failure": "Payment failed",
+    "review": "Review payment"
+  },
+  "wallet": {
+    "select": "Select wallet",
+    "connect": "Connect wallet",
+    "disconnect": "Disconnect",
+    "connected": "Connected",
+    "notConnected": "Not connected",
+    "address": "Wallet address"
+  },
+  "transactionReview": {
+    "title": "Transaction review",
+    "from": "From",
+    "to": "To",
+    "amount": "Amount",
+    "fee": "Network fee",
+    "hash": "Transaction hash",
+    "confirm": "Confirm transaction",
+    "cancel": "Cancel"
+  },
+  "state": {
+    "loading": "Loading...",
+    "empty": "Nothing to show yet",
+    "error": "Something went wrong",
+    "retry": "Retry",
+    "noResults": "No results found"
+  }
+}

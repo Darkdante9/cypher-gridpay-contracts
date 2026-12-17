@@ -98,6 +98,11 @@ export type TransactionExecutionOptions<Tx, Sim extends SimulationResult, Send e
   transactionHash?: string;
   /** Called as soon as a transaction hash is known (submission or reuse). */
   onTransactionHash?(hash: string): void;
+  /**
+   * Optional upper bound (in stroops) on the simulated minimum resource fee.
+   * Rejects anomalous fee spikes before signing or submitting.
+   */
+  maxResourceFeeStroops?: bigint;
 };
 
 export type SorobanTransactionErrorDetails = {
@@ -188,9 +193,13 @@ export function buildFeeBumpTransaction(
   baseFee: string,
   networkPassphrase: string,
 ): FeeBumpTransaction {
+  const trimmedFee = baseFee.trim();
+  if (!/^\d+$/.test(trimmedFee) || BigInt(trimmedFee) <= 0n) {
+    throw new SorobanTransactionError(`Invalid fee-bump baseFee: ${baseFee}`);
+  }
   return TransactionBuilder.buildFeeBumpTransaction(
     feeSource,
-    baseFee,
+    trimmedFee,
     transaction,
     networkPassphrase,
   );
@@ -300,6 +309,20 @@ export async function executeSorobanTransaction<
       }
     }
 
+    if (options.maxResourceFeeStroops !== undefined) {
+      const estimatedFee = estimateSorobanResourceFee(simulation);
+      if (estimatedFee > options.maxResourceFeeStroops) {
+        throw new SorobanTransactionError(
+          `Simulated resource fee ${estimatedFee} stroops exceeds safety cap of ${options.maxResourceFeeStroops} stroops`,
+          {
+            simulation,
+            idempotencyKey,
+            hash: transactionHash,
+          },
+        );
+      }
+    }
+
     transaction = await options.sign(options.assemble(transaction, simulation));
     let sendResult: Send | undefined;
     for (let attempt = 0; attempt <= maxFeeBumpAttempts; attempt += 1) {
@@ -331,29 +354,21 @@ export async function executeSorobanTransaction<
     }
   }
 
-  return pollTransaction(options.rpc, sendResult.hash, {
-    maxPollAttempts: options.maxPollAttempts,
-    initialPollDelayMs: options.initialPollDelayMs,
-    maxPollDelayMs: options.maxPollDelayMs,
-    sleep,
-  let delay = options.initialPollDelayMs ?? 500;
-  const maxDelay = options.maxPollDelayMs ?? 8_000;
-  for (let attempt = 0; attempt < maxPollAttempts; attempt += 1) {
-    const result = await options.rpc.getTransaction(transactionHash);
-    if (result.status === "SUCCESS") return result;
-    if (result.status === "FAILED") {
-      throw new SorobanTransactionError("Soroban transaction failed on-ledger", {
-        result,
+  try {
+    return await pollTransaction(options.rpc, transactionHash, {
+      maxPollAttempts: options.maxPollAttempts,
+      initialPollDelayMs: options.initialPollDelayMs,
+      maxPollDelayMs: options.maxPollDelayMs,
+      sleep,
+    });
+  } catch (err) {
+    if (err instanceof SorobanTransactionError && idempotencyKey !== undefined) {
+      throw new SorobanTransactionError(err.message, {
+        ...err.details,
+        hash: err.hash ?? transactionHash,
         idempotencyKey,
-        hash: transactionHash,
       });
     }
-    await sleep(delay);
-    delay = Math.min(delay * 2, maxDelay);
+    throw err;
   }
-
-  throw new SorobanTransactionError(`Timed out waiting for transaction ${transactionHash}`, {
-    hash: transactionHash,
-    idempotencyKey,
-  });
 }

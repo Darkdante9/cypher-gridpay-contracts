@@ -13,6 +13,7 @@ from stellar_sdk.contract import ContractClientAsync
 from stellar_sdk.contract.exceptions import TransactionStillPendingError
 from stellar_sdk.exceptions import ConnectionError as StellarConnectionError
 
+from .errors import GridPayContractType, _match_known_failure, decode_gridpay_error, extract_error_code
 from .models import ContractModel
 
 T = TypeVar("T", bound=ContractModel)
@@ -237,12 +238,20 @@ class SorobanContractAsyncClient:
         network_passphrase: str,
         signer: Keypair | None = None,
         idempotency_store: IdempotencyStore | None = None,
+        domain: GridPayContractType | None = None,
     ) -> None:
         self.signer = signer
         self.source = signer.public_key if signer else None
         self.contract = ContractClientAsync(contract_id, rpc_url, network_passphrase)
         self.server: SorobanServerAsync = self.contract.server
         self.idempotency = IdempotencyMiddleware(idempotency_store)
+        self.domain = domain
+
+    async def __aenter__(self) -> "SorobanContractAsyncClient":
+        return self
+
+    async def __aexit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        await self.close()
 
     async def call(
         self,
@@ -251,7 +260,11 @@ class SorobanContractAsyncClient:
         result_model: type[T] | None = None,
         argument_types: Sequence[str] | None = None,
     ) -> T | Any:
-        assembled = await self._invoke(function_name, arguments, argument_types)
+        try:
+            assembled = await self._invoke(function_name, arguments, argument_types)
+        except Exception as exc:
+            self._maybe_raise_contract_error(exc)
+            raise
         return _decode_result(assembled.result(), result_model)
 
     async def submit(
@@ -266,15 +279,23 @@ class SorobanContractAsyncClient:
             raise RuntimeError("A signing Keypair is required for state-changing calls")
         encoded = _encode_arguments(function_name, arguments, argument_types)
         fingerprint = _fingerprint(function_name, encoded)
-        assembled = await self.contract.invoke(
-            function_name,
-            encoded,
-            source=self.source,
-            signer=self.signer,
-        )
-        assembled.sign(force=True)
-        result = await self.idempotency.run(idempotency_key, fingerprint, assembled.submit)
+        try:
+            assembled = await self.contract.invoke(
+                function_name,
+                encoded,
+                source=self.source,
+                signer=self.signer,
+            )
+            assembled.sign(force=True)
+            result = await self.idempotency.run(idempotency_key, fingerprint, assembled.submit)
+        except Exception as exc:
+            self._maybe_raise_contract_error(exc)
+            raise
         return _decode_result(result, result_model)
+
+    def _maybe_raise_contract_error(self, exc: Exception) -> None:
+        if extract_error_code(exc) is not None or _match_known_failure(exc) is not None:
+            raise decode_gridpay_error(self.domain, exc) from exc
 
     async def close(self) -> None:
         await self.server.close()

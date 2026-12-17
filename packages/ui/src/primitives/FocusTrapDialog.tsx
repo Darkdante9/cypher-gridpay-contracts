@@ -17,7 +17,7 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(',');
 
-interface FocusTrapDialogProps {
+export interface FocusTrapDialogProps {
   open: boolean;
   onClose: () => void;
   title: string;

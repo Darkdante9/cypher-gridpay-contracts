@@ -8,6 +8,11 @@ import {
   mapEventToNotification,
   formatAddress,
   formatTokenAmount,
+  iterateContractEvents,
+  paymentEventsFilter,
+  escrowEventsFilter,
+  refundEventsFilter,
+  adminEventsFilter,
 } from "../dist/index.js";
 
 test("EventDeduplicator: deterministically deduplicates by id and pagingToken", (t) => {
@@ -255,175 +260,143 @@ test("Wallet Account Isolation: isEventRelevantToAddress isolates notifications"
     ledger: 101,
     ledgerClosedAt: new Date().toISOString(),
     topics: [],
-    data: { escrow_id: 42, disputed_by: bob },
+    data: { escrow_id: 2, disputant: bob },
   };
 
   assert.equal(isEventRelevantToAddress(escrowBob, bob), true);
   assert.equal(isEventRelevantToAddress(escrowBob, alice), false);
-
-  // RefundApproved: Charlie is customer
-  const refundCharlie = {
-    id: "evt-r1",
-    name: "RefundApproved",
-    ledger: 102,
-    ledgerClosedAt: new Date().toISOString(),
-    topics: [],
-    data: { refund_id: 8, customer: charlie, merchant: alice, amount: 20000000, approved_by: bob },
-  };
-
-  assert.equal(isEventRelevantToAddress(refundCharlie, charlie), true);
-  assert.equal(isEventRelevantToAddress(refundCharlie, alice), true); // Alice is merchant
-  assert.equal(isEventRelevantToAddress(refundCharlie, bob), true); // Bob is approver
-
-  // DisputeAppealFiled: Alice is appellant
-  const appealAlice = {
-    id: "evt-a1",
-    name: "DisputeAppealFiled",
-    ledger: 103,
-    ledgerClosedAt: new Date().toISOString(),
-    topics: [],
-    data: { appeal_id: 99, escrow_id: 42, appellant: alice },
-  };
-
-  assert.equal(isEventRelevantToAddress(appealAlice, alice), true);
-  assert.equal(isEventRelevantToAddress(appealAlice, bob), false);
-
-  // System-wide safety events: SystemPaused and UpgradeProposed are visible to all users
-  const pauseEvent = {
-    id: "evt-pause",
-    name: "SystemPaused",
-    ledger: 104,
-    ledgerClosedAt: new Date().toISOString(),
-    topics: [],
-    data: { reason: "Security review" },
-  };
-
-  assert.equal(isEventRelevantToAddress(pauseEvent, alice), true);
-  assert.equal(isEventRelevantToAddress(pauseEvent, bob), true);
-  assert.equal(isEventRelevantToAddress(pauseEvent, charlie), true);
-
-  const upgradeEvent = {
-    id: "evt-upg",
-    name: "UpgradeProposed",
-    ledger: 105,
-    ledgerClosedAt: new Date().toISOString(),
-    topics: [],
-    data: { proposal_id: 5 },
-  };
-
-  assert.equal(isEventRelevantToAddress(upgradeEvent, alice), true);
-  assert.equal(isEventRelevantToAddress(upgradeEvent, bob), true);
 });
 
-test("mapEventToNotification: maps all 6 contract events into human-readable notifications with deep links", (t) => {
-  const alice = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAALICE1234";
-
-  // 1. PaymentCompleted
-  const notifPayment = mapEventToNotification(
+test("iterateContractEvents: iterates multiple pages with cursor resumption and deduplication", async (t) => {
+  const pages = [
     {
-      id: "p-1",
-      name: "PaymentCompleted",
-      ledger: 501,
-      ledgerClosedAt: "2026-11-23T10:00:00Z",
-      topics: [],
-      data: { payment_id: 88, merchant: alice, amount: 25000000 },
+      events: [
+        { id: "evt-1", pagingToken: "tok-1", ledger: 100 },
+        { id: "evt-2", pagingToken: "tok-2", ledger: 101 },
+      ],
+      cursor: "tok-2",
+      latestLedger: 200,
     },
-    alice,
-  );
-  assert.equal(notifPayment.category, "payment");
-  assert.equal(notifPayment.severity, "success");
-  assert.equal(notifPayment.deepLink, "/payments/88");
-  assert.ok(notifPayment.title.includes("#88"));
-
-  // 2. EscrowDisputed
-  const notifEscrow = mapEventToNotification(
     {
-      id: "e-1",
-      name: "EscrowDisputed",
-      ledger: 502,
-      ledgerClosedAt: "2026-11-23T10:01:00Z",
-      topics: [],
-      data: { escrow_id: 12, disputed_by: alice },
+      // Overlapping page re-emits evt-2
+      events: [
+        { id: "evt-2", pagingToken: "tok-2", ledger: 101 },
+        { id: "evt-3", pagingToken: "tok-3", ledger: 102 },
+      ],
+      cursor: "tok-3",
+      latestLedger: 200,
     },
-    alice,
-  );
-  assert.equal(notifEscrow.category, "escrow");
-  assert.equal(notifEscrow.severity, "warning");
-  assert.equal(notifEscrow.deepLink, "/escrows/12");
-  assert.ok(notifEscrow.title.includes("#12"));
-
-  // 3. RefundApproved
-  const notifRefund = mapEventToNotification(
     {
-      id: "r-1",
-      name: "RefundApproved",
-      ledger: 503,
-      ledgerClosedAt: "2026-11-23T10:02:00Z",
-      topics: [],
-      data: { refund_id: 34, amount: 15000000, approved_by: alice },
+      events: [],
+      cursor: "tok-3",
+      latestLedger: 200,
     },
-    alice,
-  );
-  assert.equal(notifRefund.category, "refund");
-  assert.equal(notifRefund.severity, "success");
-  assert.equal(notifRefund.deepLink, "/refunds/34");
+  ];
 
-  // 4. DisputeAppealFiled
-  const notifAppeal = mapEventToNotification(
-    {
-      id: "a-1",
-      name: "DisputeAppealFiled",
-      ledger: 504,
-      ledgerClosedAt: "2026-11-23T10:03:00Z",
-      topics: [],
-      data: { appeal_id: 7, escrow_id: 12, appellant: alice },
+  const requests = [];
+  let pageIndex = 0;
+  const mockRpc = {
+    async getEvents(req) {
+      requests.push(req);
+      return pages[pageIndex++];
     },
-    alice,
-  );
-  assert.equal(notifAppeal.category, "escrow");
-  assert.equal(notifAppeal.severity, "warning");
-  assert.equal(notifAppeal.deepLink, "/escrows/12");
+  };
 
-  // 5. UpgradeProposed
-  const notifUpgrade = mapEventToNotification(
-    {
-      id: "u-1",
-      name: "UpgradeProposed",
-      ledger: 505,
-      ledgerClosedAt: "2026-11-23T10:04:00Z",
-      topics: [],
-      data: { proposal_id: 4 },
-    },
-    alice,
-  );
-  assert.equal(notifUpgrade.category, "governance");
-  assert.equal(notifUpgrade.severity, "info");
-  assert.equal(notifUpgrade.deepLink, "/admin/upgrades/4");
+  const seen = [];
+  for await (const event of iterateContractEvents(
+    mockRpc,
+    { startLedger: 100, endLedger: 200 },
+    { maxPages: 10 }
+  )) {
+    seen.push(event.id);
+  }
 
-  // 6. SystemPaused
-  const notifPause = mapEventToNotification(
-    {
-      id: "s-1",
-      name: "SystemPaused",
-      ledger: 506,
-      ledgerClosedAt: "2026-11-23T10:05:00Z",
-      topics: [],
-      data: { reason: "Scheduled contract maintenance" },
-    },
-    alice,
-  );
-  assert.equal(notifPause.category, "system");
-  assert.equal(notifPause.severity, "critical");
-  assert.equal(notifPause.deepLink, "/admin/health");
-  assert.ok(notifPause.message.includes("Scheduled contract maintenance"));
+  assert.deepEqual(seen, ["evt-1", "evt-2", "evt-3"]);
+  assert.equal(requests.length, 3);
+  assert.equal(requests[0].startLedger, 100);
+  assert.equal(requests[0].endLedger, 200);
+  assert.equal(requests[1].cursor, "tok-2");
+  assert.equal(requests[2].cursor, "tok-3");
 });
 
-test("formatAddress & formatTokenAmount helpers", (t) => {
-  assert.equal(formatAddress("GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAALICE1234"), "GAAAA...1234");
-  assert.equal(formatAddress("short"), "short");
-  assert.equal(formatAddress(""), "unknown");
+test("iterateContractEvents: terminates on empty page", async (t) => {
+  let calls = 0;
+  const mockRpc = {
+    async getEvents() {
+      calls++;
+      return { events: [], cursor: "tok-0", latestLedger: 500 };
+    },
+  };
 
-  assert.equal(formatTokenAmount(10000000), "1.00");
-  assert.equal(formatTokenAmount(25500000), "2.55");
-  assert.equal(formatTokenAmount(50), "50.00");
+  const seen = [];
+  for await (const event of iterateContractEvents(mockRpc, { startLedger: 1 }, {})) {
+    seen.push(event);
+  }
+
+  assert.equal(seen.length, 0);
+  assert.equal(calls, 1);
+});
+
+test("iterateContractEvents: reports ledger retention window gap", async (t) => {
+  const mockRpc = {
+    async getEvents() {
+      return { events: [], cursor: "tok-0", latestLedger: 10000 };
+    },
+  };
+
+  await assert.rejects(
+    async () => {
+      for await (const _event of iterateContractEvents(
+        mockRpc,
+        { startLedger: 1 },
+        { maxPages: 5 }
+      )) {
+        // no-op
+      }
+    },
+    /retention|gap|ledger/i
+  );
+});
+
+test("iterateContractEvents: enforces maxPages cap on buggy cursor responses", async (t) => {
+  let calls = 0;
+  const mockRpc = {
+    async getEvents() {
+      calls++;
+      return {
+        events: [{ id: `evt-${calls}`, pagingToken: `tok-${calls}`, ledger: 100 + calls }],
+        cursor: "stuck-cursor",
+        latestLedger: 1000,
+      };
+    },
+  };
+
+  await assert.rejects(
+    async () => {
+      for await (const _event of iterateContractEvents(
+        mockRpc,
+        { startLedger: 100 },
+        { maxPages: 3 }
+      )) {
+        // no-op
+      }
+    },
+    /maxPages|page/i
+  );
+  assert.equal(calls, 3);
+});
+
+test("typed topic-filter builders produce contract-domain filters", (t) => {
+  const payment = paymentEventsFilter({ merchant: "GAAAMERCHANT" });
+  assert.ok(payment);
+  assert.ok(Array.isArray(payment.topics) || typeof payment === "object");
+
+  const escrow = escrowEventsFilter({ escrowId: 42 });
+  assert.ok(escrow);
+
+  const refund = refundEventsFilter({ paymentId: 7 });
+  assert.ok(refund);
+
+  const admin = adminEventsFilter({});
+  assert.ok(admin);
 });

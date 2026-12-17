@@ -29,6 +29,12 @@ export interface InstallmentTimelineProps {
   totalAmount: bigint;
   /** Display decimals for the plan currency. */
   decimals?: number;
+  /** Optional delinquency flag surfaced by the plan contract. */
+  isDelinquent?: boolean;
+  /** Optional number of days the plan is past due. */
+  daysPastDue?: number;
+  /** Optional early-payoff rebate amount in base token units. */
+  earlyPayoffRebate?: bigint;
 }
 
 const STATUS_STYLES: Record<string, { backgroundColor: string; color: string; label: string }> = {
@@ -43,7 +49,14 @@ function shortHash(hash: string): string {
   return `${hash.slice(0, 8)}...${hash.slice(hash.length - 6)}`;
 }
 
-export function InstallmentTimeline({ installments, totalAmount, decimals = 6 }: InstallmentTimelineProps) {
+export function InstallmentTimeline({
+  installments,
+  totalAmount,
+  decimals = 6,
+  isDelinquent = false,
+  daysPastDue,
+  earlyPayoffRebate,
+}: InstallmentTimelineProps) {
   const sorted = [...installments].sort((a, b) => a.installmentNumber - b.installmentNumber);
   const paidTotal = computePaidTotal(installments);
   const refundedTotal = computeRefundedTotal(installments);
@@ -59,6 +72,13 @@ export function InstallmentTimeline({ installments, totalAmount, decimals = 6 }:
 
   return (
     <div style={styles.container} data-testid="installment-timeline">
+      {isDelinquent ? (
+        <div style={styles.delinquencyBanner} role="alert" data-testid="installment-delinquency-warning">
+          This installment plan is delinquent
+          {typeof daysPastDue === "number" && daysPastDue > 0 ? ` (${daysPastDue} days past due)` : ""}. Please
+          settle the outstanding balance to avoid further penalties.
+        </div>
+      ) : null}
       <div style={styles.headerRow}>
         <span style={styles.headerLabel}>Installment history</span>
         <span style={styles.headerMeta}>
@@ -66,6 +86,11 @@ export function InstallmentTimeline({ installments, totalAmount, decimals = 6 }:
           {paidPercent}%)
         </span>
       </div>
+      {earlyPayoffRebate !== undefined && earlyPayoffRebate > 0n ? (
+        <div style={styles.rebateBanner} data-testid="installment-early-payoff-rebate">
+          Early payoff rebate available: {unitsToDecimalString(earlyPayoffRebate, decimals)}
+        </div>
+      ) : null}
       <div style={styles.rows}>
         {sorted.map((entry) => {
           const statusStyle = STATUS_STYLES[entry.status] ?? STATUS_STYLES.PAID;
@@ -118,5 +143,7 @@ const styles: Record<string, React.CSSProperties> = {
   chip: { fontSize: 12, fontWeight: 600, padding: "2px 8px", borderRadius: 999, alignSelf: "flex-start" },
   rowHash: { fontSize: 12, fontFamily: "monospace", color: "#374151" },
   refundedBanner: { fontSize: 12, color: "#b45309", backgroundColor: "rgba(217, 119, 6, 0.08)", borderRadius: 8, padding: "8px 10px" },
+  delinquencyBanner: { fontSize: 12, color: "#b91c1c", backgroundColor: "rgba(220, 38, 38, 0.08)", borderRadius: 8, padding: "8px 10px" },
+  rebateBanner: { fontSize: 12, color: "#15803d", backgroundColor: "rgba(22, 163, 74, 0.08)", borderRadius: 8, padding: "8px 10px" },
   emptyState: { fontSize: 14, color: "#6b7280", padding: 12, border: "1px dashed #d1d5db", borderRadius: 8 },
 };

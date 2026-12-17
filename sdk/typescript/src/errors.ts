@@ -131,11 +131,13 @@ export function deriveErrorAction(
  * Normalize a raw descriptor table so every entry carries an `action`.
  */
 function withActions(
-  table: ReadonlyArray<Omit<GridPayErrorDescriptor, 'action'> & { action?: GridPayErrorAction }>
+  table: ReadonlyArray<
+    readonly [number, Omit<GridPayErrorDescriptor, 'action'> & { action?: GridPayErrorAction }]
+  >
 ): ReadonlyMap<number, GridPayErrorDescriptor> {
   const map = new Map<number, GridPayErrorDescriptor>();
-  for (const entry of table) {
-    map.set(entry.code, { ...entry, action: deriveErrorAction(entry) });
+  for (const [key, entry] of table) {
+    map.set(key, { ...entry, action: deriveErrorAction(entry) });
   }
   return map;
 }
@@ -2954,6 +2956,7 @@ export function decodeGridPayError(
       message: `Soroban contract reverted with unmapped error code ${code}.`,
       resolution: 'Consult contract source code or docs/ERROR_CODES.md for error resolution.',
       retryable: false,
+      action: 'contact-support',
       rawError,
     };
   }
@@ -2970,23 +2973,11 @@ export function decodeGridPayError(
       message: signature.message,
       resolution: signature.resolution,
       retryable: signature.retryable,
+      action: 'contact-support',
       rawError,
     };
   }
 
-  // Generic fallback if numeric code is recognized as contract error pattern
-  return {
-    contract: targetContract ?? 'unknown',
-    code,
-    name: `UnknownContractError_${code}`,
-    enumName: 'Unknown',
-    category: 'Unmapped',
-    message: `Soroban contract reverted with unmapped error code ${code}.`,
-    resolution: 'Consult contract source code or docs/ERROR_CODES.md for error resolution.',
-    retryable: false,
-    action: 'contact-support',
-    rawError,
-  };
   return null;
 }
 
