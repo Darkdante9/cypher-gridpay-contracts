@@ -94,6 +94,44 @@ jobs:
         run: npm test
         working-directory: apps/web
 
+  frontend-e2e:
+    name: Frontend E2E (Playwright)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+
+      - name: Install web app dependencies
+        run: npm ci
+        working-directory: apps/web
+
+      - name: Install Playwright E2E dependencies
+        run: npm install --no-audit --no-fund
+        working-directory: tests/frontend-e2e
+
+      - name: Install Chromium browser
+        run: npx playwright install --with-deps chromium
+        working-directory: tests/frontend-e2e
+
+      - name: Run Playwright E2E suite
+        run: npx playwright test
+        working-directory: tests/frontend-e2e
+
+      - name: Upload Playwright HTML report and traces on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-e2e-report
+          path: |
+            tests/frontend-e2e/playwright-report/
+            tests/frontend-e2e/test-results/
+          retention-days: 7
+
   matrix-test:
     name: Matrix Test (${{ matrix.os }} - Rust ${{ matrix.rust }})
     runs-on: ${{ matrix.os }}
