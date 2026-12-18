@@ -16,6 +16,7 @@ dependencies = [
 redis = ["redis>=5,<9"]
 test = [
     "pytest>=8,<10",
+    "pytest-asyncio>=0.23,<2",
     "pytest-cov>=5,<8",
 ]
 
