@@ -252,6 +252,7 @@ name-based, the fix changed **no on-chain bytes** and needs no migration.
 
 ## 🔗 Related Documentation
 
+- [Upgrade Compatibility Matrix & `v1 -> v2` Migration Runbook](./UPGRADE_COMPATIBILITY_MATRIX.md) — step-by-step `v1 -> v2` CLI upgrade workflow, chunked `migrate_schema_step` loop, and rollback decision tree.
 - [Storage Restoration & Archival Recovery](./STORAGE_RESTORATION.md) — decision matrix for `restorePreamble` vs. manual keeper restoration.
 - [Operational Runbook](./OPERATIONAL_RUNBOOK.md) — day-2 operations, including migration and restoration procedures.
 - [Architecture](./ARCHITECTURE.md) — contract topology and storage model overview.

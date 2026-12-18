@@ -49,6 +49,7 @@ export default defineConfig({
           label: 'Guides',
           items: [
             { label: 'Merchant Integration Guide', link: '/guides/merchant-integration/' },
+            { label: 'Upgrade Compatibility & Migration Runbook', link: '/guides/upgrade-compatibility-matrix/' },
             { label: 'Error Codes', link: '/guides/error-codes/' },
           ],
         },

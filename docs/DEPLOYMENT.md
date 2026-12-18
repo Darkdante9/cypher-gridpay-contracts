@@ -312,6 +312,8 @@ To redeploy from scratch, generate a new WASM hash and deploy with a new alias o
 
 ## See Also
 
+- [Upgrade Compatibility Matrix & `v1 -> v2` Migration Runbook](./UPGRADE_COMPATIBILITY_MATRIX.md) — cross-contract schema compatibility, timelocked multisig upgrade CLI workflow, chunked migration cursor loop, and rollback decision tree
+- [Storage Schema Versioning](./STORAGE_VERSIONING.md) — storage key inventory and migration invariants
 - [Multi-Asset & Oracle Configuration Guide](./MULTI_ASSET_AND_ORACLES.md) — token allowlisting, decimal normalization, oracle rate feeds and safe delisting
 - [Operational runbook](./OPERATIONAL_RUNBOOK.md)
 - [Payment contract README](../core/contracts/payment/README.md)
