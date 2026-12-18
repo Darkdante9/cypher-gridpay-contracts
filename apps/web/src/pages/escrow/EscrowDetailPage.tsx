@@ -10,6 +10,7 @@ import VestingScheduleChart from "../../components/escrow/VestingScheduleChart";
 
 export interface EscrowParticipant {
   address: string;
+  approved_release?: boolean;
   weight: number; // basis points
   accepted: boolean;
   role?: string;
@@ -160,10 +161,10 @@ export function isReleaseDisabledReason(
   if (details.state === "Expired" || isPast(details.expiry_timestamp, now)) {
     return "Escrow has expired.";
   }
-  if (!isPast(details.hold_period_until, now)) {
+  if (details.hold_period_until > now) {
     return `Hold period active until ${formatTimestamp(details.hold_period_until)}. Release is blocked by the hold period, not the timelock.`;
   }
-  if (!isPast(details.release_timestamp, now)) {
+  if (details.release_timestamp > now) {
     return `Timelock release not reached. Release becomes available at ${formatTimestamp(details.release_timestamp)}.`;
   }
   if (details.is_multi_party && details.accumulated_weight_bps < details.threshold_bps) {
@@ -260,7 +261,6 @@ const EscrowDetailPage: React.FC = () => {
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [newBeneficiary, setNewBeneficiary] = useState<string>("");
-  const [simulatedPayout, setSimulatedPayout] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -322,28 +322,33 @@ const EscrowDetailPage: React.FC = () => {
 
   const canMutate = !!viewer?.can_mutate;
 
-  const handleSimulateMilestone = useCallback(
-    async (milestoneId: number) => {
-      if (!id) return;
-      try {
-        const net = await getClient().simulateReleaseMilestone(id, milestoneId);
-        setSimulatedPayout((prev) => ({ ...prev, [`m-${milestoneId}`]: net }));
-      } catch (e) {
-        setError(e instanceof Error ? e.message : "Simulation failed");
-      }
-    },
-    [id],
-  );
-
-  const handleSimulateClaim = useCallback(async () => {
-    if (!id) return;
-    try {
-      const net = await getClient().simulateClaimVested(id);
-      setSimulatedPayout((prev) => ({ ...prev, claim: net }));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Simulation failed");
-    }
-  }, [id]);
+  const vestingClient = useMemo(() => {
+    if (!details?.is_vesting) return null;
+    const client = getClient();
+    const milestones = details.milestones.map(m => ({
+      id: m.id, description: m.description, amount: m.amount, approved: m.approved,
+      unlockTimestamp: m.release_timestamp ?? 0, deliverableHash: m.deliverable_hash,
+    }));
+    return {
+      getVestingSchedule: async () => ({
+        startTimestamp: details.vesting_start ?? 0, endTimestamp: details.vesting_end ?? 0,
+        cliffDuration: Math.max(0, (details.cliff_until ?? 0) - (details.vesting_start ?? 0)),
+        totalAmount: details.total_amount, milestones,
+      }),
+      getCliffStatus: async () => ({ passed: now >= (details.cliff_until ?? 0), cliffEndTimestamp: details.cliff_until ?? 0 }),
+      getVestedAmount: async () => details.vested_amount ?? '0',
+      getReleasableAmount: async () => details.releasable_amount ?? '0',
+      getPendingMilestones: async () => milestones,
+      getObservers: async () => observers.map(o => o.address),
+      verifyEscrowParticipant: client.verifyEscrowParticipant,
+      simulateClaimVested: async () => ({ netPayout: await client.simulateClaimVested(details.id) }),
+      simulateReleaseMilestone: async (_id: string, m: number | string) =>
+        ({ netPayout: await client.simulateReleaseMilestone(details.id, Number(m)) }),
+      approveMilestone: (id: string, m: number | string) => client.approveMilestone(id, Number(m)),
+      releaseMilestone: (id: string, m: number | string) => client.releaseMilestone(id, Number(m)),
+      claimVestedEscrowTokens: client.claimVestedEscrowTokens,
+    };
+  }, [details, now, observers]);
 
   if (loading) {
     return <div data-testid="escrow-detail-loading">Loading escrow…</div>;
@@ -469,13 +474,15 @@ const EscrowDetailPage: React.FC = () => {
       {details.is_multi_party && (
         <Section title="Multi-Party Approval Quorum">
           <QuorumTracker
-            participants={details.participants}
+            participants={details.participants.map(p => ({ ...p, weightBps: p.weight,
+              role: p.role ?? "Co-Signer", approvedRelease: p.approved_release }))}
             thresholdBps={details.threshold_bps}
-            accumulatedBps={details.accumulated_weight_bps}
             viewerAddress={viewer.address}
-            canMutate={canMutate}
-            busy={busy}
-            onAccept={() =>
+            isVerifiedParticipant={canMutate}
+            disabled={Boolean(busy)}
+            isInitiationOpen={details.state === "Open"}
+            isReleasePhase={details.state === "Funded" || details.state === "Active"}
+            onAcceptEscrow={() =>
               runAction(
                 "accept-multi",
                 () => getClient().acceptMultiPartyEscrow(details.id),
@@ -489,15 +496,13 @@ const EscrowDetailPage: React.FC = () => {
                 "Release approved.",
               )
             }
-            onRelease={() =>
+            onReleaseEscrow={releaseDisabledReason ? undefined : () =>
               runAction(
                 "release-multi",
                 () => getClient().releaseMultiPartyEscrow(details.id),
                 "Escrow released.",
               )
             }
-            releaseDisabled={!!releaseDisabledReason}
-            releaseDisabledReason={releaseDisabledReason}
           />
         </Section>
       )}
@@ -505,40 +510,8 @@ const EscrowDetailPage: React.FC = () => {
       {/* Vesting & milestones */}
       {details.is_vesting && (
         <Section title="Vesting & Milestone Schedule">
-          <VestingScheduleChart
-            now={now}
-            cliffUntil={details.cliff_until}
-            vestingStart={details.vesting_start}
-            vestingEnd={details.vesting_end}
-            vestedAmount={details.vested_amount}
-            releasableAmount={details.releasable_amount}
-            milestones={details.milestones}
-            canMutate={canMutate}
-            busy={busy}
-            simulatedPayout={simulatedPayout}
-            onApproveMilestone={(milestoneId) =>
-              runAction(
-                `approve-m-${milestoneId}`,
-                () => getClient().approveMilestone(details.id, milestoneId),
-                `Milestone ${milestoneId} approved.`,
-              )
-            }
-            onSimulateMilestone={handleSimulateMilestone}
-            onReleaseMilestone={(milestoneId) =>
-              runAction(
-                `release-m-${milestoneId}`,
-                () => getClient().releaseMilestone(details.id, milestoneId),
-                `Milestone ${milestoneId} released.`,
-              )
-            }
-            onSimulateClaim={handleSimulateClaim}
-            onClaimVested={() =>
-              runAction(
-                "claim-vested",
-                () => getClient().claimVestedEscrowTokens(details.id),
-                "Vested tokens claimed.",
-              )
-            }
+          <VestingScheduleChart escrowId={details.id} client={vestingClient!} ledgerTime={now}
+            viewerAddress={viewer.address} onActionComplete={load}
           />
         </Section>
       )}
@@ -566,7 +539,7 @@ const EscrowDetailPage: React.FC = () => {
       )}
 
       {/* Beneficiary proposal (only for eligible mutators) */}
-      {canMutate && !details.pending_beneficiary && (
+      {canMutate && viewer.is_beneficiary && !details.pending_beneficiary && (
         <Section title="Propose Beneficiary Transfer">
           <input
             type="text"

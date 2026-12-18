@@ -5,6 +5,7 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   plugins: [react()],
   resolve: {
+    dedupe: ["@stellar/stellar-sdk", "react", "react-dom"],
     alias: {
       '@': path.resolve(__dirname, './src'),
     },

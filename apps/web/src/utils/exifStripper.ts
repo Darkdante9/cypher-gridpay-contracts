@@ -161,6 +161,69 @@ async function readBlobBytes(blob: Blob): Promise<Uint8Array> {
   return new Uint8Array(arrayBuffer);
 }
 
+function validateExifDirectory(tiff: Uint8Array): void {
+  const view = new DataView(tiff.buffer, tiff.byteOffset, tiff.byteLength);
+  const order = view.getUint16(0);
+  const little = order === 0x4949;
+  if ((!little && order !== 0x4d4d) || view.getUint16(2, little) !== 42) {
+    throw new Error('Malformed EXIF header.');
+  }
+  const directories = [view.getUint32(4, little)];
+  const visited = new Set<number>();
+  while (directories.length) {
+    const offset = directories.pop()!;
+    if (offset < 8 || visited.has(offset)) throw new Error('Malformed EXIF directory.');
+    visited.add(offset);
+    const count = view.getUint16(offset, little);
+    const end = offset + 2 + 12 * count;
+    const next = view.getUint32(end, little);
+    if (next) directories.push(next);
+    for (let entry = offset + 2; entry < end; entry += 12) {
+      const tag = view.getUint16(entry, little);
+      const type = view.getUint16(entry + 2, little);
+      const size = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8][type];
+      const length = view.getUint32(entry + 4, little) * size;
+      const value = view.getUint32(entry + 8, little);
+      if (!size || (length > 4 && value + length > tiff.length)) throw new Error('Malformed EXIF value.');
+      if ([0x8769, 0x8825, 0xa005].includes(tag)) directories.push(value);
+    }
+  }
+}
+
+function validateSignature(bytes: Uint8Array, mime: string): void {
+  const startsWith = (...prefix: number[]) => prefix.every((byte, i) => bytes[i] === byte);
+  const ascii = (start: number, length: number) =>
+    String.fromCharCode(...bytes.subarray(start, start + length));
+  const jpeg = startsWith(0xff, 0xd8);
+  const png = startsWith(0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10);
+  const webp = ascii(0, 4) === 'RIFF' && ascii(8, 4) === 'WEBP';
+  const pdf = ascii(0, 5) === '%PDF-';
+  const detected = jpeg ? 'image/jpeg' : png ? 'image/png' : webp ? 'image/webp' : pdf ? 'application/pdf' : 'text/plain';
+  if (mime !== detected) throw new Error('Evidence content does not match its declared type.');
+  if (mime === 'text/plain') {
+    new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    if (bytes.includes(0)) throw new Error('Binary content in text evidence.');
+  }
+  if (!jpeg) return;
+  // Validate marker boundaries before handing metadata-bearing headers to the decoder.
+  let offset = 2;
+  while (offset < bytes.length && bytes[offset] === 0xff) {
+    while (bytes[offset] === 0xff) offset++;
+    const marker = bytes[offset++];
+    if (marker === 0xda) return; // Remaining entropy-coded data is validated by the image decoder.
+    const length = bytes[offset] * 256 + bytes[offset + 1];
+    if (!Number.isFinite(length) || length < 2 || offset + length > bytes.length) break;
+    if (marker === 0xe1 && ascii(offset + 2, 4) === 'Exif') {
+      if (length < 16 || bytes[offset + 6] !== 0 || bytes[offset + 7] !== 0) {
+        throw new Error('Malformed EXIF marker.');
+      }
+      validateExifDirectory(bytes.subarray(offset + 8, offset + length));
+    }
+    offset += length;
+  }
+  throw new Error('Malformed JPEG marker or truncated image.');
+}
+
 /**
  * Re-encodes an image through an offscreen canvas, which discards all EXIF,
  * GPS, XMP, IPTC, and other embedded metadata. The resulting bytes contain
@@ -229,6 +292,8 @@ export async function stripImageMetadata(file: File): Promise<SanitizedFile> {
     throw new Error(validation.reason ?? 'Invalid evidence file.');
   }
 
+  const original = await readBlobBytes(file);
+  validateSignature(original, file.type);
   if (isStrippableImage(file.type)) {
     const bytes = await reencodeImage(file, file.type);
     return {
@@ -241,7 +306,7 @@ export async function stripImageMetadata(file: File): Promise<SanitizedFile> {
   }
 
   // Non-image files: pass through untouched.
-  const bytes = await readBlobBytes(file);
+  const bytes = original;
   return {
     bytes,
     mimeType: file.type,

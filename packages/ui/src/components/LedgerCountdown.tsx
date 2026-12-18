@@ -4,7 +4,7 @@ export type LedgerCountdownSize = 'sm' | 'md' | 'lg';
 
 export interface LedgerCountdownProps {
   /** Exact target ledger sequence, e.g. 54102400. */
-  targetLedger: number;
+  targetLedger?: number;
   /** Current ledger sequence, if known. */
   currentLedger?: number;
   /** Average ledger close time in seconds (Stellar ~5s). */
@@ -83,7 +83,7 @@ export const LedgerCountdown: React.FC<LedgerCountdownProps> = ({
 
   const computedRemaining = useMemo(() => {
     if (remainingSeconds !== undefined) return Math.max(0, Math.floor(remainingSeconds));
-    if (currentLedger !== undefined) {
+    if (currentLedger !== undefined && targetLedger !== undefined) {
       const ledgersLeft = Math.max(0, targetLedger - currentLedger);
       return ledgersLeft * secondsPerLedger;
     }
@@ -95,7 +95,7 @@ export const LedgerCountdown: React.FC<LedgerCountdownProps> = ({
 
   const urgency = getUrgency(computedRemaining);
   const human = formatHumanTime(computedRemaining);
-  const ledgerLabel = `Ledger #${formatLedger(targetLedger)}`;
+  const ledgerLabel = targetLedger === undefined ? undefined : `Ledger #${formatLedger(targetLedger)}`;
   const styles = sizeStyles[size];
 
   return (
@@ -103,7 +103,7 @@ export const LedgerCountdown: React.FC<LedgerCountdownProps> = ({
       className={`inline-flex flex-col gap-0.5 ${className}`}
       role="timer"
       aria-live="polite"
-      aria-label={`${human}. Target ${ledgerLabel}.`}
+      aria-label={ledgerLabel ? `${human}. Target ${ledgerLabel}.` : human}
     >
       <span
         className={`inline-flex items-center gap-1.5 font-medium tabular-nums ${styles.human} ${urgencyStyles[urgency]}`}

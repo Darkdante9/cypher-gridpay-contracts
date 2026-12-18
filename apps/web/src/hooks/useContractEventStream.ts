@@ -21,7 +21,6 @@ import {
   ContractEventFilter,
   ContractEventStreamManager,
   ContractNotificationItem,
-  EventDeduplicator,
   EventRpc,
   isEventRelevantToAddress,
   mapEventToNotification,
@@ -39,6 +38,7 @@ export interface UseContractEventStreamOptions {
   network?: StellarNetwork;
   /** WebSocket / SSE streaming URL for contract event feed. */
   wsUrl?: string;
+  sseUrl?: string;
   /** Soroban RPC URL for cursor-based polling fallback and latency health checks. */
   rpcUrl?: string;
   /** Optional custom EventRpc implementation. */
@@ -108,6 +108,8 @@ export interface UseContractEventStreamResult {
 
 const DEFAULT_STORAGE_PREFIX = "gridpay_notifs_";
 
+const DEFAULT_FILTERS: ContractEventFilter[] = [];
+
 export function useContractEventStream(
   options: UseContractEventStreamOptions = {},
 ): UseContractEventStreamResult {
@@ -115,11 +117,12 @@ export function useContractEventStream(
     address,
     network = "testnet",
     wsUrl,
+    sseUrl,
     rpcUrl = network === "mainnet"
       ? "https://mainnet.sorobanrpc.com"
       : "https://soroban-testnet.stellar.org",
     rpcClient,
-    filters = [],
+    filters = DEFAULT_FILTERS,
     pollIntervalMs = 3000,
     latencyCheckIntervalMs = 5000,
     burstThreshold = 2,
@@ -152,7 +155,6 @@ export function useContractEventStream(
   });
 
   // Deduplication & Burst Throttling References
-  const deduplicatorRef = useRef<EventDeduplicator>(new EventDeduplicator({ maxCapacity: 5000 }));
   const throttlerRef = useRef<BatchBurstThrottler<ContractNotificationItem>>(
     new BatchBurstThrottler({ burstThreshold, maxIndividualToasts, burstWindowMs: 400 }),
   );
@@ -328,7 +330,7 @@ export function useContractEventStream(
       // 4. Update address-isolated persistent state
       setNotifications((prev) => {
         // Avoid duplicate items in state
-        if (prev.some((n) => n.id === notification.id)) return prev;
+        if (prev.some((n) => n.id === notification.id && n.ledger === notification.ledger)) return prev;
         const next = [notification, ...prev];
         persistNotifications(next, activeAddr);
         return next;
@@ -415,6 +417,7 @@ export function useContractEventStream(
 
     const manager = new ContractEventStreamManager({
       wsUrl,
+      sseUrl,
       rpc: effectiveRpc,
       filters,
       pollIntervalMs,
@@ -426,7 +429,7 @@ export function useContractEventStream(
 
     streamManagerRef.current = manager;
     manager.start();
-  }, [filters, handleIncomingEvent, pollIntervalMs, rpcClient, rpcUrl, wsUrl]);
+  }, [filters, handleIncomingEvent, pollIntervalMs, rpcClient, rpcUrl, wsUrl, sseUrl, address]);
 
   useEffect(() => {
     setupStream();

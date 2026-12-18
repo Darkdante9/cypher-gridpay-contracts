@@ -156,6 +156,9 @@
   }
 
   .no-print,
+  nav,
+  [role="navigation"],
+  .drawer,
   .printable-receipt__header button {
     display: none !important;
   }
