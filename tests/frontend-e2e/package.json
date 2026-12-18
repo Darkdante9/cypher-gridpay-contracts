@@ -1,11 +1,13 @@
 {
   "name": "@cypher-gridpay/frontend-e2e",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Playwright E2E scaffolding with a deterministic mock Soroban RPC (issue #361). Dependencies declared by hand; never installed or run.",
+  "description": "Runnable Playwright E2E suite for Cypher GridPay web app backed by deterministic mock Soroban RPC.",
   "scripts": {
     "test": "playwright test",
+    "test:desktop": "playwright test --project=desktop",
+    "test:mobile": "playwright test --project=mobile",
     "test:update-snapshots": "playwright test --update-snapshots",
     "mock-rpc": "node mocks/sorobanRpcMock.mjs"
   },
@@ -13,5 +15,7 @@
     "@axe-core/playwright": "^4.10.0",
     "@playwright/test": "^1.49.0"
   },
-  "engines": { "node": ">=18" }
+  "engines": {
+    "node": ">=18"
+  }
 }

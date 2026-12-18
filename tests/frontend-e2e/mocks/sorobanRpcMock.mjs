@@ -18,13 +18,17 @@ export function startMockRpc(port = 8545, overrides = {}) {
   const calls = [];
   const fixtures = { ...FIXTURES, ...overrides };
   const server = http.createServer((req, res) => {
+    res.setHeader('content-type', 'application/json');
+    res.setHeader('access-control-allow-origin', '*');
+    res.setHeader('access-control-allow-headers', '*');
+    if (req.method === 'OPTIONS') { res.statusCode = 204; return res.end(); }
+    if (req.method === 'GET' && (req.url === '/health' || req.url === '/')) {
+      res.statusCode = 200;
+      return res.end(JSON.stringify(fixtures.getHealth));
+    }
     let body = '';
     req.on('data', (c) => (body += c));
     req.on('end', () => {
-      res.setHeader('content-type', 'application/json');
-      res.setHeader('access-control-allow-origin', '*');
-      res.setHeader('access-control-allow-headers', '*');
-      if (req.method === 'OPTIONS') { res.statusCode = 204; return res.end(); }
       let rpc;
       try { rpc = JSON.parse(body); } catch { res.statusCode = 400; return res.end('{}'); }
       calls.push(rpc);
