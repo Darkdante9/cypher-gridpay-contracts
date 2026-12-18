@@ -1,0 +1,851 @@
+{
+    "schema_format":  "cypher-gridpay-soroban-abi-v1",
+    "contract":  "admin",
+    "functions":  [
+                      {
+                          "name":  "approve_upgrade",
+                          "inputs":  [
+                                         {
+                                             "name":  "admin",
+                                             "type":  "Address"
+                                         },
+                                         {
+                                             "name":  "proposal_id",
+                                             "type":  "u64"
+                                         }
+                                     ],
+                          "output":  "Result\u003c(), Error\u003e"
+                      },
+                      {
+                          "name":  "cancel_proposed_rotation",
+                          "inputs":  [
+                                         {
+                                             "name":  "admin",
+                                             "type":  "Address"
+                                         },
+                                         {
+                                             "name":  "target",
+                                             "type":  "ContractTarget"
+                                         }
+                                     ],
+                          "output":  "Result\u003c(), Error\u003e"
+                      },
+                      {
+                          "name":  "configure_upgrade",
+                          "inputs":  [
+                                         {
+                                             "name":  "admin",
+                                             "type":  "Address"
+                                         },
+                                         {
+                                             "name":  "timelock_period",
+                                             "type":  "u64"
+                                         },
+                                         {
+                                             "name":  "required_approvals",
+                                             "type":  "u32"
+                                         }
+                                     ],
+                          "output":  "Result\u003c(), Error\u003e"
+                      },
+                      {
+                          "name":  "emergency_pause_all",
+                          "inputs":  [
+                                         {
+                                             "name":  "pauser",
+                                             "type":  "Address"
+                                         },
+                                         {
+                                             "name":  "reason",
+                                             "type":  "String"
+                                         }
+                                     ],
+                          "output":  "Result\u003c(), Error\u003e"
+                      },
+                      {
+                          "name":  "emergency_pause_target",
+                          "inputs":  [
+                                         {
+                                             "name":  "pauser",
+                                             "type":  "Address"
+                                         },
+                                         {
+                                             "name":  "target",
+                                             "type":  "ContractTarget"
+                                         },
+                                         {
+                                             "name":  "cascade_dependents",
+                                             "type":  "bool"
+                                         },
+                                         {
+                                             "name":  "reason",
+                                             "type":  "String"
+                                         }
+                                     ],
+                          "output":  "Result\u003c(), Error\u003e"
+                      },
+                      {
+                          "name":  "emergency_unpause_all",
+                          "inputs":  [
+                                         {
+                                             "name":  "pauser",
+                                             "type":  "Address"
+                                         }
+                                     ],
+                          "output":  "Result\u003c(), Error\u003e"
+                      },
+                      {
+                          "name":  "emergency_unpause_target",
+                          "inputs":  [
+                                         {
+                                             "name":  "admins",
+                                             "type":  "Vec\u003cAddress\u003e"
+                                         },
+                                         {
+                                             "name":  "target",
+                                             "type":  "ContractTarget"
+                                         }
+                                     ],
+                          "output":  "Result\u003c(), Error\u003e"
+                      },
+                      {
+                          "name":  "execute_escrow_rotation",
+                          "inputs":  [
+                                         {
+                                             "name":  "admin",
+                                             "type":  "Address"
+                                         }
+                                     ],
+                          "output":  "Result\u003c(), Error\u003e"
+                      },
+                      {
+                          "name":  "execute_payment_rotation",
+                          "inputs":  [
+                                         {
+                                             "name":  "admin",
+                                             "type":  "Address"
+                                         }
+                                     ],
+                          "output":  "Result\u003c(), Error\u003e"
+                      },
+                      {
+                          "name":  "execute_refund_rotation",
+                          "inputs":  [
+                                         {
+                                             "name":  "admin",
+                                             "type":  "Address"
+                                         }
+                                     ],
+                          "output":  "Result\u003c(), Error\u003e"
+                      },
+                      {
+                          "name":  "execute_upgrade",
+                          "inputs":  [
+                                         {
+                                             "name":  "admin",
+                                             "type":  "Address"
+                                         },
+                                         {
+                                             "name":  "proposal_id",
+                                             "type":  "u64"
+                                         }
+                                     ],
+                          "output":  "Result\u003c(), Error\u003e"
+                      },
+                      {
+                          "name":  "get_deprecated_contracts",
+                          "inputs":  [
+                                         {
+                                             "name":  "target",
+                                             "type":  "ContractTarget"
+                                         }
+                                     ],
+                          "output":  "Vec\u003cAddress\u003e"
+                      },
+                      {
+                          "name":  "get_pending_rotation",
+                          "inputs":  [
+                                         {
+                                             "name":  "target",
+                                             "type":  "ContractTarget"
+                                         }
+                                     ],
+                          "output":  "Option\u003cPendingRotation\u003e"
+                      },
+                      {
+                          "name":  "get_protocol_parameters",
+                          "inputs":  [
+
+                                     ],
+                          "output":  "ProtocolParameters"
+                      },
+                      {
+                          "name":  "get_schema_version",
+                          "inputs":  [
+
+                                     ],
+                          "output":  "u32"
+                      },
+                      {
+                          "name":  "get_system_status",
+                          "inputs":  [
+
+                                     ],
+                          "output":  "SystemStatus"
+                      },
+                      {
+                          "name":  "get_treasury_allocation",
+                          "inputs":  [
+
+                                     ],
+                          "output":  "Option\u003c(TreasuryAllocationConfig, TreasuryRecipients)\u003e"
+                      },
+                      {
+                          "name":  "get_upgrade_proposal",
+                          "inputs":  [
+                                         {
+                                             "name":  "proposal_id",
+                                             "type":  "u64"
+                                         }
+                                     ],
+                          "output":  "Result\u003cUpgradeProposal, Error\u003e"
+                      },
+                      {
+                          "name":  "harvest_all_protocol_fees",
+                          "inputs":  [
+                                         {
+                                             "name":  "caller",
+                                             "type":  "Address"
+                                         },
+                                         {
+                                             "name":  "tokens",
+                                             "type":  "Vec\u003cAddress\u003e"
+                                         }
+                                     ],
+                          "output":  "Result\u003cVec\u003cFeeHarvestReport\u003e, Error\u003e"
+                      },
+                      {
+                          "name":  "initialize",
+                          "inputs":  [
+                                         {
+                                             "name":  "admin",
+                                             "type":  "Address"
+                                         },
+                                         {
+                                             "name":  "pauser",
+                                             "type":  "Address"
+                                         },
+                                         {
+                                             "name":  "payment_contract",
+                                             "type":  "Address"
+                                         },
+                                         {
+                                             "name":  "escrow_contract",
+                                             "type":  "Address"
+                                         },
+                                         {
+                                             "name":  "refund_contract",
+                                             "type":  "Address"
+                                         }
+                                     ],
+                          "output":  "Result\u003c(), Error\u003e"
+                      },
+                      {
+                          "name":  "is_deprecated_contract",
+                          "inputs":  [
+                                         {
+                                             "name":  "target",
+                                             "type":  "ContractTarget"
+                                         },
+                                         {
+                                             "name":  "address",
+                                             "type":  "Address"
+                                         }
+                                     ],
+                          "output":  "bool"
+                      },
+                      {
+                          "name":  "migrate_schema",
+                          "inputs":  [
+                                         {
+                                             "name":  "admin",
+                                             "type":  "Address"
+                                         },
+                                         {
+                                             "name":  "target_version",
+                                             "type":  "u32"
+                                         }
+                                     ],
+                          "output":  "Result\u003c(), Error\u003e"
+                      },
+                      {
+                          "name":  "propose_upgrade",
+                          "inputs":  [
+                                         {
+                                             "name":  "admin",
+                                             "type":  "Address"
+                                         },
+                                         {
+                                             "name":  "contract_address",
+                                             "type":  "Address"
+                                         },
+                                         {
+                                             "name":  "new_wasm_hash",
+                                             "type":  "BytesN\u003c32\u003e"
+                                         },
+                                         {
+                                             "name":  "expected_post_schema_version",
+                                             "type":  "u32"
+                                         },
+                                         {
+                                             "name":  "run_migration_target",
+                                             "type":  "Option\u003cu32\u003e"
+                                         }
+                                     ],
+                          "output":  "Result\u003cu64, Error\u003e"
+                      },
+                      {
+                          "name":  "resolve_supreme_dispute",
+                          "inputs":  [
+                                         {
+                                             "name":  "admins",
+                                             "type":  "Vec\u003cAddress\u003e"
+                                         },
+                                         {
+                                             "name":  "refund_id",
+                                             "type":  "u64"
+                                         },
+                                         {
+                                             "name":  "approve_customer",
+                                             "type":  "bool"
+                                         },
+                                         {
+                                             "name":  "_slash_corrupt_arbitrators",
+                                             "type":  "Vec\u003cAddress\u003e"
+                                         }
+                                     ],
+                          "output":  "Result\u003c(), Error\u003e"
+                      },
+                      {
+                          "name":  "set_emergency_pauser",
+                          "inputs":  [
+                                         {
+                                             "name":  "admin",
+                                             "type":  "Address"
+                                         },
+                                         {
+                                             "name":  "pauser",
+                                             "type":  "Address"
+                                         }
+                                     ],
+                          "output":  "Result\u003c(), Error\u003e"
+                      },
+                      {
+                          "name":  "set_escrow_contract",
+                          "inputs":  [
+                                         {
+                                             "name":  "admin",
+                                             "type":  "Address"
+                                         },
+                                         {
+                                             "name":  "escrow_contract",
+                                             "type":  "Address"
+                                         }
+                                     ],
+                          "output":  "Result\u003c(), Error\u003e"
+                      },
+                      {
+                          "name":  "set_payment_contract",
+                          "inputs":  [
+                                         {
+                                             "name":  "admin",
+                                             "type":  "Address"
+                                         },
+                                         {
+                                             "name":  "payment_contract",
+                                             "type":  "Address"
+                                         }
+                                     ],
+                          "output":  "Result\u003c(), Error\u003e"
+                      },
+                      {
+                          "name":  "set_refund_contract",
+                          "inputs":  [
+                                         {
+                                             "name":  "admin",
+                                             "type":  "Address"
+                                         },
+                                         {
+                                             "name":  "refund_contract",
+                                             "type":  "Address"
+                                         }
+                                     ],
+                          "output":  "Result\u003c(), Error\u003e"
+                      },
+                      {
+                          "name":  "set_treasury_allocation",
+                          "inputs":  [
+                                         {
+                                             "name":  "admin",
+                                             "type":  "Address"
+                                         },
+                                         {
+                                             "name":  "config",
+                                             "type":  "TreasuryAllocationConfig"
+                                         },
+                                         {
+                                             "name":  "recipients",
+                                             "type":  "TreasuryRecipients"
+                                         }
+                                     ],
+                          "output":  "Result\u003c(), Error\u003e"
+                      },
+                      {
+                          "name":  "sync_protocol_parameters",
+                          "inputs":  [
+                                         {
+                                             "name":  "admin",
+                                             "type":  "Address"
+                                         },
+                                         {
+                                             "name":  "patch",
+                                             "type":  "ProtocolParameterPatch"
+                                         }
+                                     ],
+                          "output":  "Result\u003cProtocolParameters, Error\u003e"
+                      }
+                  ],
+    "types":  [
+                  {
+                      "name":  "ContractTarget",
+                      "kind":  "enum",
+                      "members":  [
+                                      {
+                                          "name":  "Payment"
+                                      },
+                                      {
+                                          "name":  "Escrow"
+                                      },
+                                      {
+                                          "name":  "Refund"
+                                      }
+                                  ]
+                  },
+                  {
+                      "name":  "DataKey",
+                      "kind":  "enum",
+                      "members":  [
+                                      {
+                                          "name":  "Admin"
+                                      },
+                                      {
+                                          "name":  "Pauser"
+                                      },
+                                      {
+                                          "name":  "PaymentContract"
+                                      },
+                                      {
+                                          "name":  "EscrowContract"
+                                      },
+                                      {
+                                          "name":  "RefundContract"
+                                      },
+                                      {
+                                          "name":  "PendingPaymentRotation"
+                                      },
+                                      {
+                                          "name":  "PendingEscrowRotation"
+                                      },
+                                      {
+                                          "name":  "PendingRefundRotation"
+                                      },
+                                      {
+                                          "name":  "SchemaVersion"
+                                      },
+                                      {
+                                          "name":  "UpgradeProposal",
+                                          "payload":  "u64"
+                                      },
+                                      {
+                                          "name":  "UpgradeProposalCounter"
+                                      },
+                                      {
+                                          "name":  "UpgradeTimelock"
+                                      },
+                                      {
+                                          "name":  "UpgradeRequiredApprovals"
+                                      },
+                                      {
+                                          "name":  "ProtocolParameters"
+                                      },
+                                      {
+                                          "name":  "ParameterLastUpdated",
+                                          "payload":  "ProtocolParameter"
+                                      },
+                                      {
+                                          "name":  "TargetPauseState",
+                                          "payload":  "ContractTarget"
+                                      }
+                                  ]
+                  },
+                  {
+                      "name":  "EscapeClaim",
+                      "kind":  "struct",
+                      "members":  [
+                                      {
+                                          "name":  "claimant",
+                                          "type":  "Address"
+                                      },
+                                      {
+                                          "name":  "contract_id",
+                                          "type":  "Address"
+                                      },
+                                      {
+                                          "name":  "amount",
+                                          "type":  "i128"
+                                      },
+                                      {
+                                          "name":  "claimed_at_ledger",
+                                          "type":  "u64"
+                                      }
+                                  ]
+                  },
+                  {
+                      "name":  "EscapeState",
+                      "kind":  "enum",
+                      "members":  [
+                                      {
+                                          "name":  "Normal"
+                                      },
+                                      {
+                                          "name":  "Paused",
+                                          "payload":  "u64"
+                                      },
+                                      {
+                                          "name":  "EscapeActive",
+                                          "payload":  "u64"
+                                      }
+                                  ]
+                  },
+                  {
+                      "name":  "FeeHarvestReport",
+                      "kind":  "struct",
+                      "members":  [
+                                      {
+                                          "name":  "token",
+                                          "type":  "Address"
+                                      },
+                                      {
+                                          "name":  "from_payment",
+                                          "type":  "i128"
+                                      },
+                                      {
+                                          "name":  "from_escrow",
+                                          "type":  "i128"
+                                      },
+                                      {
+                                          "name":  "from_refund",
+                                          "type":  "i128"
+                                      },
+                                      {
+                                          "name":  "total",
+                                          "type":  "i128"
+                                      },
+                                      {
+                                          "name":  "insurance_pool",
+                                          "type":  "i128"
+                                      },
+                                      {
+                                          "name":  "arbitrator_incentive",
+                                          "type":  "i128"
+                                      },
+                                      {
+                                          "name":  "protocol_treasury",
+                                          "type":  "i128"
+                                      },
+                                      {
+                                          "name":  "operations",
+                                          "type":  "i128"
+                                      }
+                                  ]
+                  },
+                  {
+                      "name":  "GovernanceProposal",
+                      "kind":  "struct",
+                      "members":  [
+                                      {
+                                          "name":  "proposal_id",
+                                          "type":  "u64"
+                                      },
+                                      {
+                                          "name":  "proposer",
+                                          "type":  "Address"
+                                      },
+                                      {
+                                          "name":  "action_symbol",
+                                          "type":  "Symbol"
+                                      },
+                                      {
+                                          "name":  "payload_hash",
+                                          "type":  "BytesN\u003c32\u003e"
+                                      },
+                                      {
+                                          "name":  "eta_ledger",
+                                          "type":  "u64"
+                                      },
+                                      {
+                                          "name":  "status",
+                                          "type":  "ProposalStatus"
+                                      }
+                                  ]
+                  },
+                  {
+                      "name":  "PendingRotation",
+                      "kind":  "struct",
+                      "members":  [
+                                      {
+                                          "name":  "new_address",
+                                          "type":  "Address"
+                                      },
+                                      {
+                                          "name":  "proposed_by",
+                                          "type":  "Address"
+                                      },
+                                      {
+                                          "name":  "proposed_at",
+                                          "type":  "u64"
+                                      }
+                                  ]
+                  },
+                  {
+                      "name":  "ProposalStatus",
+                      "kind":  "enum",
+                      "members":  [
+                                      {
+                                          "name":  "Queued"
+                                      },
+                                      {
+                                          "name":  "Executed"
+                                      },
+                                      {
+                                          "name":  "Vetoed"
+                                      },
+                                      {
+                                          "name":  "Expired"
+                                      }
+                                  ]
+                  },
+                  {
+                      "name":  "ProtocolParameter",
+                      "kind":  "enum",
+                      "members":  [
+                                      {
+                                          "name":  "MaxFeeBps"
+                                      },
+                                      {
+                                          "name":  "MinFinalityDelaySecs"
+                                      },
+                                      {
+                                          "name":  "MaxSlippageBps"
+                                      },
+                                      {
+                                          "name":  "MinEscrowHoldSecs"
+                                      }
+                                  ]
+                  },
+                  {
+                      "name":  "ProtocolParameterPatch",
+                      "kind":  "struct",
+                      "members":  [
+                                      {
+                                          "name":  "max_fee_bps",
+                                          "type":  "Option\u003cu32\u003e"
+                                      },
+                                      {
+                                          "name":  "min_finality_delay_secs",
+                                          "type":  "Option\u003cu64\u003e"
+                                      },
+                                      {
+                                          "name":  "max_slippage_bps",
+                                          "type":  "Option\u003cu32\u003e"
+                                      },
+                                      {
+                                          "name":  "min_escrow_hold_secs",
+                                          "type":  "Option\u003cu64\u003e"
+                                      }
+                                  ]
+                  },
+                  {
+                      "name":  "ProtocolParameters",
+                      "kind":  "struct",
+                      "members":  [
+                                      {
+                                          "name":  "max_fee_bps",
+                                          "type":  "u32"
+                                      },
+                                      {
+                                          "name":  "min_finality_delay_secs",
+                                          "type":  "u64"
+                                      },
+                                      {
+                                          "name":  "max_slippage_bps",
+                                          "type":  "u32"
+                                      },
+                                      {
+                                          "name":  "min_escrow_hold_secs",
+                                          "type":  "u64"
+                                      }
+                                  ]
+                  },
+                  {
+                      "name":  "SystemStatus",
+                      "kind":  "struct",
+                      "members":  [
+                                      {
+                                          "name":  "payment_paused",
+                                          "type":  "bool"
+                                      },
+                                      {
+                                          "name":  "payment_schema_version",
+                                          "type":  "u32"
+                                      },
+                                      {
+                                          "name":  "escrow_paused",
+                                          "type":  "bool"
+                                      },
+                                      {
+                                          "name":  "escrow_schema_version",
+                                          "type":  "u32"
+                                      },
+                                      {
+                                          "name":  "refund_paused",
+                                          "type":  "bool"
+                                      },
+                                      {
+                                          "name":  "refund_schema_version",
+                                          "type":  "u32"
+                                      },
+                                      {
+                                          "name":  "payment_pause_state",
+                                          "type":  "TargetPauseState"
+                                      },
+                                      {
+                                          "name":  "escrow_pause_state",
+                                          "type":  "TargetPauseState"
+                                      },
+                                      {
+                                          "name":  "refund_pause_state",
+                                          "type":  "TargetPauseState"
+                                      },
+                                      {
+                                          "name":  "target_pause_states",
+                                          "type":  "Vec\u003cTargetPauseState\u003e"
+                                      }
+                                  ]
+                  },
+                  {
+                      "name":  "TargetPauseState",
+                      "kind":  "struct",
+                      "members":  [
+                                      {
+                                          "name":  "target",
+                                          "type":  "ContractTarget"
+                                      },
+                                      {
+                                          "name":  "paused",
+                                          "type":  "bool"
+                                      },
+                                      {
+                                          "name":  "reason",
+                                          "type":  "String"
+                                      },
+                                      {
+                                          "name":  "paused_at",
+                                          "type":  "u64"
+                                      },
+                                      {
+                                          "name":  "paused_by",
+                                          "type":  "Address"
+                                      },
+                                      {
+                                          "name":  "cascaded_from",
+                                          "type":  "Option\u003cSymbol\u003e"
+                                      }
+                                  ]
+                  },
+                  {
+                      "name":  "TreasuryAllocationConfig",
+                      "kind":  "struct",
+                      "members":  [
+                                      {
+                                          "name":  "insurance_pool_bps",
+                                          "type":  "u32"
+                                      },
+                                      {
+                                          "name":  "arbitrator_incentive_bps",
+                                          "type":  "u32"
+                                      },
+                                      {
+                                          "name":  "protocol_treasury_bps",
+                                          "type":  "u32"
+                                      },
+                                      {
+                                          "name":  "operations_bps",
+                                          "type":  "u32"
+                                      }
+                                  ]
+                  },
+                  {
+                      "name":  "TreasuryRecipients",
+                      "kind":  "struct",
+                      "members":  [
+                                      {
+                                          "name":  "insurance_pool",
+                                          "type":  "Address"
+                                      },
+                                      {
+                                          "name":  "arbitrator_pool",
+                                          "type":  "Address"
+                                      },
+                                      {
+                                          "name":  "protocol_treasury",
+                                          "type":  "Address"
+                                      },
+                                      {
+                                          "name":  "operations",
+                                          "type":  "Address"
+                                      }
+                                  ]
+                  },
+                  {
+                      "name":  "UpgradeProposal",
+                      "kind":  "struct",
+                      "members":  [
+                                      {
+                                          "name":  "contract_address",
+                                          "type":  "Address"
+                                      },
+                                      {
+                                          "name":  "new_wasm_hash",
+                                          "type":  "BytesN\u003c32\u003e"
+                                      },
+                                      {
+                                          "name":  "proposed_at",
+                                          "type":  "u64"
+                                      },
+                                      {
+                                          "name":  "timelock_period",
+                                          "type":  "u64"
+                                      },
+                                      {
+                                          "name":  "approvals",
+                                          "type":  "Vec\u003cAddress\u003e"
+                                      },
+                                      {
+                                          "name":  "executed",
+                                          "type":  "bool"
+                                      }
+                                  ]
+                  }
+              ]
+}
