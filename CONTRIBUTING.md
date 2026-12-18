@@ -43,6 +43,25 @@ Before you begin, ensure you have:
    cargo test --workspace
    ```
 
+### JS/TS Workspace
+
+The repository root `package.json` configures npm workspaces across `apps/*`, `packages/*`, `sdk/typescript`, `services/*`, `ops/ttl-keeper`, `tests/frontend-e2e`, and `docs-site`. Install all JS/TS dependencies once from the repository root:
+
+```bash
+npm ci
+```
+
+Convenience scripts run across every workspace package:
+
+```bash
+npm run build:all      # build all JS/TS packages
+npm run typecheck:all  # typecheck all TS packages
+npm run test:js        # run JS/TS tests
+npm run lint:js        # lint JS/TS packages
+```
+
+Shared devDependencies (`typescript`, `vitest`, `@types/node`) and the `@stellar/stellar-sdk` version range are standardized at the root so workspace packages stay in sync. Internal `@cypher-gridpay/*` packages resolve through the workspace rather than fragile relative imports.
+
 ### Local Development with Docker
 
 For a local Stellar test environment with standalone Soroban RPC, use the provided `docker-compose.yml`:
@@ -229,40 +248,4 @@ Commit message format:
 - `refactor:` - Code refactoring
 - `test:` - Adding or updating tests
 - `docs:` - Documentation changes
-- `chore:` - Maintenance tasks
-
-### 7. Push and Create Pull Request
-
-```bash
-git push origin feature/your-feature-name
-```
-
-Then open a Pull Request on GitHub with:
-- Clear description of changes
-- Reference to related issues (if any)
-- Screenshots/logs if applicable
-
-## 📝 Code Style Guidelines
-
-### Rust Conventions
-
-- Follow the [Rust API Guidelines](https://rust-lang.github.io/api-guidelines/)
-- Use descriptive variable and function names
-- Keep functions focused and small
-- Prefer explicit error handling over panics
-
-### Soroban-Specific Guidelines
-
-```rust
-// ✅ Good: Clear function documentation
-/// Creates a new payment with escrow
-/// 
-/// # Arguments
-/// * `env` - Contract environment
-/// * `from` - Sender address
-/// * `amount` - Payment amount
-/// 
-/// # Panics
-/// Panics if amount is zero
-pub fn create_payment(env: Env, from: Address, amount: i128) -> u64
-```
+- 
