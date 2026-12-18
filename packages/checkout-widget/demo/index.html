@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Cypher GridPay Checkout Widget — Standalone Demo</title>
+    <style>
+      /* Deliberately hostile merchant host styles to verify Shadow DOM isolation */
+      body {
+        font-family: 'Comic Sans MS', cursive, sans-serif;
+        background: #f8fafc;
+        margin: 0;
+        padding: 32px;
+      }
+      button {
+        background: hotpink !important;
+        color: yellow !important;
+        font-size: 28px !important;
+      }
+      main {
+        max-width: 600px;
+        margin: 0 auto;
+      }
+      pre {
+        background: #0f172a;
+        color: #e2e8f0;
+        padding: 12px;
+        border-radius: 8px;
+        overflow-x: auto;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Merchant Storefront (Drop-in Web Component)</h1>
+      <gridpay-checkout
+        id="checkout"
+        merchant-name="Solaris Energy Co."
+        merchant-tier="premier"
+        payment-id="pay_demo_001"
+        fee-split-bps="250"
+        items='[{"label":"GridPay Solar Pack","amount":"24.50"},{"label":"Network Reserve","amount":"0.50"}]'
+        assets='[{"code":"USDC","usdRate":"1.0000000","balance":"100.0000000","hasTrustline":true},{"code":"XLM","usdRate":"0.1000000","balance":"500.0000000","hasTrustline":true}]'
+        escrow='{"holdPeriodDays":7,"disputeWindowDays":14}'
+      ></gridpay-checkout>
+
+      <h2>Event Log</h2>
+      <pre id="event-log">Waiting for events...</pre>
+    </main>
+
+    <script type="module">
+      import { registerGridPayCheckoutElement } from '../dist/widget/gridpay-checkout.js';
+      registerGridPayCheckoutElement();
+
+      const el = document.getElementById('checkout');
+      const log = document.getElementById('event-log');
+      const append = (name, detail) => {
+        log.textContent += `\n[${name}] ${JSON.stringify(detail, (_, v) => (typeof v === 'bigint' ? v.toString() + 'n' : v))}`;
+      };
+
+      el.addEventListener('gridpay:success', (e) => append('gridpay:success', e.detail));
+      el.addEventListener('gridpay:error', (e) => append('gridpay:error', e.detail));
+      el.addEventListener('gridpay:cancel', (e) => append('gridpay:cancel', e.detail));
+    </script>
+  </body>
+</html>

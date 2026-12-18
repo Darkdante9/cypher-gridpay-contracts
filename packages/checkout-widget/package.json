@@ -1,0 +1,56 @@
+{
+  "name": "@cypher-gridpay/checkout-widget",
+  "version": "0.1.0",
+  "description": "Embeddable React checkout widget and Shadow DOM Web Component (<gridpay-checkout>) for Cypher GridPay",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/widget/gridpay-checkout.umd.cjs",
+  "module": "./dist/widget/gridpay-checkout.js",
+  "types": "./dist/widget/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/widget/index.d.ts",
+      "import": "./dist/widget/gridpay-checkout.js",
+      "require": "./dist/widget/gridpay-checkout.umd.cjs"
+    },
+    "./web-component": {
+      "types": "./dist/widget/web-component.d.ts",
+      "import": "./dist/widget/gridpay-checkout.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "vite build && tsc -p tsconfig.json --emitDeclarationOnly --declarationDir dist/widget",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "size-check": "node -e \"const fs=require('fs'),zlib=require('zlib'),path=require('path');const dir='dist/widget';const files=fs.readdirSync(dir).filter(f=>f.endsWith('.js')||f.endsWith('.cjs'));for(const f of files){const gz=zlib.gzipSync(fs.readFileSync(path.join(dir,f))).length;console.log(f,(gz/1024).toFixed(2)+' KB gzip');if(gz>45*1024){console.error(f+' exceeds 45 KB gzip budget');process.exit(1);}}\"",
+    "clean": "rm -rf dist"
+  },
+  "peerDependencies": {
+    "react": "^18.0.0 || ^19.0.0",
+    "react-dom": "^18.0.0 || ^19.0.0"
+  },
+  "dependencies": {
+    "@cypher-gridpay/contracts-sdk": "file:../../sdk/typescript",
+    "@cypher-gridpay/ui": "file:../../packages/ui"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/react": "^16.3.0",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@vitejs/plugin-react": "^4.5.0",
+    "jsdom": "^26.0.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "typescript": "~5.8.3",
+    "vite": "^7.0.0",
+    "vitest": "^3.1.1"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

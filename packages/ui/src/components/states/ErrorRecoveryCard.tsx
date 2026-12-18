@@ -27,14 +27,21 @@
  *
  * Exports
  * ───────
- *   ErrorRecoveryCard       – main component, takes a GridPayError
+ *   ErrorRecoveryCard       – main component, accepts GridPayError,
+ *                             GridPayContractError, Error, RawError, or string
  *   parseGridPayError       – maps raw error to a GridPayError descriptor
- *   GRIDPAY_ERROR_CATALOGUE – full error → copy mapping (tree-shakeable)
+ *                             via decodeGridPayError from @cypher-gridpay/contracts-sdk
  *
- * Issue: #418
+ * Issue: #418, #632
  */
 
 import React, { useEffect, useState } from "react";
+import {
+  decodeGridPayError,
+  type GridPayContractError,
+  type GridPayContractType,
+  type GridPayErrorAction,
+} from "@cypher-gridpay/contracts-sdk";
 
 // ---------------------------------------------------------------------------
 // Error domain types
@@ -63,201 +70,14 @@ export interface GridPayError {
   category?: string;
 }
 
-// ---------------------------------------------------------------------------
-// Error catalogue
-// ---------------------------------------------------------------------------
+export type DecodedGridPayError = GridPayContractError;
 
-/** Maps numeric contract error codes to human-readable descriptors. */
-export const GRIDPAY_ERROR_CATALOGUE: Record<number, GridPayError> = {
-  // ── BasicError ────────────────────────────────────────────────────────────
-  100: {
-    title: "Authentication required",
-    explanation: "This action requires admin permission. Make sure you're connected with an authorised admin wallet.",
-    remediation: "Reconnect with an admin-authorised wallet and try again.",
-    severity: "critical",
-    retryability: "non-retryable",
-    primaryActionLabel: "Reconnect wallet",
-    category: "Auth",
-  },
-  106: {
-    title: "Too many requests",
-    explanation: "You've sent too many transactions in a short window. The protocol imposes rate limits to protect network stability.",
-    remediation: "Wait a few minutes before trying again.",
-    severity: "warning",
-    retryability: "retryable",
-    primaryActionLabel: "Try again later",
-    category: "Rate limit",
-  },
-  116: {
-    title: "Contract is paused",
-    explanation: "Cypher GridPay is temporarily paused for maintenance or a safety review. No funds are at risk.",
-    remediation: "Check the status banner at the top of the page for an estimated resumption time.",
-    severity: "critical",
-    retryability: "retryable",
-    primaryActionLabel: "Check status",
-    category: "Protocol",
-  },
-  121: {
-    title: "Invalid amount",
-    explanation: "The payment amount entered is zero, negative, or not a valid number.",
-    remediation: "Enter a positive amount and try again.",
-    severity: "warning",
-    retryability: "non-retryable",
-    primaryActionLabel: "Edit amount",
-    category: "Validation",
-  },
-  129: {
-    title: "Reentrant call blocked",
-    explanation: "A second transaction attempted to execute before the first completed. This is a safety guard.",
-    remediation: "Wait for the current transaction to finalise on-chain, then retry.",
-    severity: "warning",
-    retryability: "retryable",
-    primaryActionLabel: "Retry",
-    category: "Security",
-  },
-
-  // ── PaymentError ──────────────────────────────────────────────────────────
-  200: {
-    title: "Payment not found",
-    explanation: "No payment with this ID exists on the current network. It may belong to a different account or network.",
-    remediation: "Verify the payment ID and check that your wallet is on the correct Stellar network.",
-    severity: "warning",
-    retryability: "non-retryable",
-    category: "Payment",
-  },
-  201: {
-    title: "Invalid payment status",
-    explanation: "This action cannot be performed because the payment is in an incompatible state (for example, trying to refund a pending payment).",
-    remediation: "Check the payment status and use the correct action for its current state.",
-    severity: "warning",
-    retryability: "non-retryable",
-    category: "Payment",
-  },
-  202: {
-    title: "Payment already processed",
-    explanation: "This payment has already been completed or cancelled. No further action is needed.",
-    remediation: "Review the payment history to confirm the transaction was processed correctly.",
-    severity: "info",
-    retryability: "non-retryable",
-    category: "Payment",
-  },
-  203: {
-    title: "Payment expired",
-    explanation: "The payment window closed before the transaction was completed. The hold has been released back to your wallet.",
-    remediation: "Create a new payment to try again.",
-    severity: "warning",
-    retryability: "non-retryable",
-    primaryActionLabel: "Create new payment",
-    category: "Payment",
-  },
-  206: {
-    title: "Token transfer failed",
-    explanation: "The token could not be transferred. This usually means insufficient balance or a missing trustline.",
-    remediation: "Check your USDC balance and ensure the trustline is active, then retry.",
-    severity: "critical",
-    retryability: "retryable",
-    primaryActionLabel: "Check balance",
-    category: "Payment",
-  },
-  224: {
-    title: "Token not allowed",
-    explanation: "The token you selected is not on the protocol whitelist for this contract.",
-    remediation: "Use an approved token such as USDC or XLM, or contact support if you believe this is an error.",
-    severity: "warning",
-    retryability: "non-retryable",
-    category: "Payment",
-  },
-  230: {
-    title: "Pre-authorisation not found",
-    explanation: "No active payment hold with this ID was found. It may have already been captured or voided.",
-    remediation: "Check the hold ID and status before retrying.",
-    severity: "warning",
-    retryability: "non-retryable",
-    category: "Pre-auth",
-  },
-  233: {
-    title: "Pre-authorisation expired",
-    explanation: "The payment hold window passed before the merchant captured funds. The locked amount has been returned to your wallet.",
-    remediation: "If you still need to proceed, ask the merchant to create a new authorisation.",
-    severity: "warning",
-    retryability: "non-retryable",
-    category: "Pre-auth",
-  },
-  235: {
-    title: "Capture amount exceeds hold",
-    explanation: "The merchant tried to capture more than the original authorised amount. This is not permitted.",
-    remediation: "Contact the merchant — the captured amount must be equal to or less than the original hold.",
-    severity: "critical",
-    retryability: "non-retryable",
-    category: "Pre-auth",
-  },
-
-  // ── SubscriptionError ─────────────────────────────────────────────────────
-  300: {
-    title: "Subscription not found",
-    explanation: "No subscription with this ID exists. It may have been cancelled or created on a different account.",
-    remediation: "Verify the subscription ID and check the connected wallet.",
-    severity: "warning",
-    retryability: "non-retryable",
-    category: "Subscription",
-  },
-  303: {
-    title: "Too many failed retries",
-    explanation: "The subscription has exhausted its automatic retry attempts after a failed payment.",
-    remediation: "Update your payment method and contact support to reactivate the subscription.",
-    severity: "critical",
-    retryability: "non-retryable",
-    primaryActionLabel: "Contact support",
-    category: "Subscription",
-  },
-
-  // ── ProposalError ─────────────────────────────────────────────────────────
-  404: {
-    title: "Multi-signature required",
-    explanation: "This action exceeds the single-admin threshold and requires approval from multiple admins.",
-    remediation: "Submit a proposal and collect the required admin signatures before executing.",
-    severity: "warning",
-    retryability: "non-retryable",
-    primaryActionLabel: "Open proposals",
-    category: "Governance",
-  },
-  405: {
-    title: "Insufficient approvals",
-    explanation: "The proposal does not yet have enough admin signatures to execute.",
-    remediation: "Share the proposal with other admins and wait for the required number of approvals.",
-    severity: "warning",
-    retryability: "retryable",
-    primaryActionLabel: "View proposal",
-    category: "Governance",
-  },
-
-  // ── FeatureError ──────────────────────────────────────────────────────────
-  502: {
-    title: "Fee configuration missing",
-    explanation: "The protocol fee settings have not been configured for this contract.",
-    remediation: "An admin must configure fee settings before payments can be processed.",
-    severity: "critical",
-    retryability: "non-retryable",
-    primaryActionLabel: "Open admin panel",
-    category: "Config",
-  },
-  513: {
-    title: "Invalid signature",
-    explanation: "The cryptographic signature provided does not match the expected value for this operation.",
-    remediation: "Re-sign the transaction with your connected wallet and try again.",
-    severity: "critical",
-    retryability: "retryable",
-    primaryActionLabel: "Retry",
-    category: "Security",
-  },
-  527: {
-    title: "Spend limit exceeded",
-    explanation: "This transaction would take your spending over the configured daily or monthly limit.",
-    remediation: "Wait for the limit period to reset, or contact an admin to adjust the limit.",
-    severity: "warning",
-    retryability: "non-retryable",
-    category: "Limits",
-  },
+const ACTION_LABELS: Record<GridPayErrorAction, string> = {
+  "restore-archived-entry": "Restore archived entry",
+  "approve-token-allowance": "Approve token allowance",
+  "retry-higher-fee": "Retry with higher fee",
+  "wait-rate-limit": "Try again later",
+  "contact-support": "Contact support",
 };
 
 /** Fallback for unknown contract error codes. */
@@ -293,39 +113,160 @@ const SIMULATION_ERROR: GridPayError = {
   category: "Simulation",
 };
 
+function isGridPayError(value: unknown): value is GridPayError {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "title" in value &&
+    "explanation" in value &&
+    "remediation" in value &&
+    "severity" in value &&
+    "retryability" in value
+  );
+}
+
+function isDecodedContractError(value: unknown): value is GridPayContractError {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "contract" in value &&
+    "code" in value &&
+    "enumName" in value &&
+    "resolution" in value &&
+    "action" in value
+  );
+}
+
+function isRawErrorObject(value: unknown): value is RawError {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "type" in value &&
+    typeof (value as RawError).type === "string"
+  );
+}
+
+/**
+ * Strip stack traces and multi-line noise so end users never see raw stack
+ * frames in the diagnostic panel.
+ */
+function sanitizeDiagnostic(raw: string | undefined, fallback: string): string {
+  if (!raw) return fallback;
+  const firstLine = raw.split(/\r?\n/)[0]?.trim() ?? "";
+  if (!firstLine || /^\s*at\s+/.test(firstLine)) {
+    return fallback;
+  }
+  return firstLine.slice(0, 160);
+}
+
+function fromDecodedContractError(decoded: GridPayContractError): GridPayError {
+  const isUnmapped = decoded.enumName === "Unknown";
+  const primaryActionLabel =
+    decoded.action === "contact-support" && decoded.retryable
+      ? "Try again"
+      : ACTION_LABELS[decoded.action];
+
+  return {
+    title: isUnmapped ? `Contract error #${decoded.code}` : decoded.name.replace(/([a-z])([A-Z])/g, "$1 $2"),
+    explanation: decoded.message,
+    remediation: decoded.resolution,
+    severity: decoded.retryable ? "warning" : "critical",
+    retryability: isUnmapped ? "unknown" : decoded.retryable ? "retryable" : "non-retryable",
+    primaryActionLabel,
+    diagnosticCode:
+      decoded.code >= 0
+        ? `${decoded.contract}:${decoded.code}:${decoded.name}`
+        : `client:${decoded.name}`,
+    category: decoded.category,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // parseGridPayError
 // ---------------------------------------------------------------------------
 
 export type RawError =
-  | { type: "contract"; code: number; raw?: string }
+  | { type: "contract"; code: number; contract?: GridPayContractType; raw?: string }
   | { type: "network"; raw?: string }
   | { type: "simulation"; raw?: string }
   | { type: "unknown"; raw?: string };
 
+export type ErrorRecoveryInput =
+  | GridPayError
+  | GridPayContractError
+  | Error
+  | string
+  | RawError;
+
 /**
- * Maps a raw Soroban / Stellar SDK error to a fully decoded `GridPayError`.
- *
- * Usage:
- *   const descriptor = parseGridPayError({ type: 'contract', code: 206, raw: 'HostError: Error(Contract, #206)' });
+ * Maps a raw Soroban / Stellar SDK error, Error instance, decoded SDK error,
+ * or structured `RawError` to a `GridPayError` descriptor using
+ * `decodeGridPayError` from `@cypher-gridpay/contracts-sdk`.
  */
-export function parseGridPayError(err: RawError): GridPayError {
-  if (err.type === "network") {
-    return { ...NETWORK_ERROR, diagnosticCode: err.raw ?? "RPC_ERROR" };
+export function parseGridPayError(
+  err: ErrorRecoveryInput,
+  targetContract?: GridPayContractType
+): GridPayError {
+  if (isGridPayError(err)) {
+    return err;
   }
-  if (err.type === "simulation") {
-    return { ...SIMULATION_ERROR, diagnosticCode: err.raw ?? "SIM_FAILED" };
+
+  if (isDecodedContractError(err)) {
+    return fromDecodedContractError(err);
   }
-  if (err.type === "contract") {
-    const base = GRIDPAY_ERROR_CATALOGUE[err.code] ?? UNKNOWN_ERROR;
+
+  if (isRawErrorObject(err)) {
+    if (err.type === "network") {
+      return {
+        ...NETWORK_ERROR,
+        diagnosticCode: sanitizeDiagnostic(err.raw, "RPC_ERROR"),
+      };
+    }
+    if (err.type === "simulation") {
+      return {
+        ...SIMULATION_ERROR,
+        diagnosticCode: sanitizeDiagnostic(err.raw, "SIM_FAILED"),
+      };
+    }
+    if (err.type === "contract") {
+      const decoded = decodeGridPayError(
+        err.raw ?? `Error(Contract, #${err.code})`,
+        err.contract ?? targetContract
+      );
+      if (decoded) {
+        return fromDecodedContractError(decoded);
+      }
+      return {
+        ...UNKNOWN_ERROR,
+        diagnosticCode: sanitizeDiagnostic(err.raw, `Contract error #${err.code}`),
+      };
+    }
+    const decodedUnknown = err.raw ? decodeGridPayError(err.raw, targetContract) : null;
+    if (decodedUnknown) {
+      return fromDecodedContractError(decodedUnknown);
+    }
     return {
-      ...base,
-      // Always include the raw code in diagnosticCode so support can reference it,
-      // but it is hidden behind "Show details" in the UI.
-      diagnosticCode: err.raw ?? `Contract error #${err.code}`,
+      ...UNKNOWN_ERROR,
+      diagnosticCode: sanitizeDiagnostic(err.raw, "UNKNOWN"),
     };
   }
-  return { ...UNKNOWN_ERROR, diagnosticCode: err.raw ?? "UNKNOWN" };
+
+  const decoded = decodeGridPayError(err, targetContract);
+  if (decoded) {
+    return fromDecodedContractError(decoded);
+  }
+
+  const fallbackCode =
+    err instanceof Error
+      ? sanitizeDiagnostic(err.name, "UNKNOWN_ERROR")
+      : typeof err === "string"
+        ? sanitizeDiagnostic(err, "UNKNOWN_ERROR")
+        : "UNKNOWN_ERROR";
+
+  return {
+    ...UNKNOWN_ERROR,
+    diagnosticCode: fallbackCode,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -425,8 +366,14 @@ function ChevronUp({ color }: { color: string }) {
 // ---------------------------------------------------------------------------
 
 export interface ErrorRecoveryCardProps {
-  /** Pre-parsed error descriptor. Use `parseGridPayError` to produce this. */
-  error: GridPayError;
+  /**
+   * Error to display: a pre-parsed `GridPayError`, a `DecodedGridPayError`
+   * from `@cypher-gridpay/contracts-sdk`, a raw Soroban error string, an
+   * `Error` instance, or a `RawError` object.
+   */
+  error: ErrorRecoveryInput;
+  /** Optional contract hint when decoding a raw error string or code. */
+  targetContract?: GridPayContractType;
   /**
    * Called when the user clicks the primary action button.
    * For retryable errors this is "Retry"; for others it may be
@@ -447,13 +394,15 @@ export interface ErrorRecoveryCardProps {
 }
 
 export function ErrorRecoveryCard({
-  error,
+  error: rawErrorInput,
+  targetContract,
   onPrimaryAction,
   onSecondaryAction,
   secondaryActionLabel,
   dark: darkOverride,
   style,
 }: ErrorRecoveryCardProps) {
+  const error = parseGridPayError(rawErrorInput, targetContract);
   const darkAuto = usePrefersDark();
   const dark = darkOverride ?? darkAuto;
   const tk = errorTokens(error.severity, dark);
