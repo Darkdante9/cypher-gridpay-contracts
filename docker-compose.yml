@@ -1,9 +1,10 @@
-# Local standalone Stellar stack (issue #363).
-# Images are pinned by sha256 digest (resolved from Docker Hub on 2026-11-22);
-# the tag is kept for readability. Bump deliberately.
-# NOTE: stellar/soroban-rpc:latest resolves to a single-platform (amd64)
-# manifest, hence the explicit platform below (emulated on Apple Silicon).
-# The healthchecks assume `curl` exists in the images; verify on first run.
+# Local standalone Stellar stack (issue #363 / #658).
+# Default `docker compose up` starts only `stellar-quickstart` + `soroban-rpc` so
+# contract-only contributors stay lightweight.
+# Optional profiles:
+#   - `--profile seed`    deploys & cross-wires the 4 contracts + mock USDC SAC
+#   - `--profile backend` starts PostgreSQL 16, Redis 7, crank-worker, and relayer
+# Images are pinned by sha256 digest; tags are retained for readability.
 services:
   stellar-quickstart:
     image: stellar/quickstart:testing@sha256:228ce30e9e523213c0ed15ec0069283017a183f8745c4676b24c017f311046bf
@@ -35,7 +36,7 @@ services:
       - "8001:8000"
     environment:
       - STELLAR_CORE_URL=http://stellar-quickstart:8000
-      - NETWORK_PASSPHRASE="Standalone Network ; February 2017"
+      - NETWORK_PASSPHRASE=Standalone Network ; February 2017
     depends_on:
       stellar-quickstart:
         condition: service_healthy
@@ -46,9 +47,9 @@ services:
       retries: 30
       start_period: 10s
 
-  # Optional: `docker compose --profile seed up -d`. Deploys the 4 contracts to
-  # the standalone network and writes /shared/local-manifest.json (the
-  # `gridpay-shared` volume). Requires WASM artifacts built beforehand (`make build`).
+  # Optional: `docker compose --profile seed up --abort-on-container-exit`.
+  # Deploys & cross-wires the 4 contracts + local mock USDC SAC, writing
+  # /shared/local-manifest.json and /shared/.env.local. Requires `make build`.
   gridpay-bootstrap:
     image: stellar/stellar-cli:latest@sha256:bc1073aecfc5dd0974b76331162c7fff09b7793cd8aaa79b3a1d918363937f05
     profiles: ["seed"]
@@ -61,6 +62,7 @@ services:
       - RPC_URL=http://soroban-rpc:8000
       - FRIENDBOT_URL=http://stellar-quickstart:8000/friendbot
       - SHARED_DIR=/shared
+      - ENV_LOCAL_FILE=/shared/.env.local
       - WASM_DIR_CORE=/artifacts/core
       - WASM_DIR_ORCH=/artifacts/orchestrator
     volumes:
@@ -70,6 +72,110 @@ services:
       - gridpay-shared:/shared
     entrypoint: ["/bin/bash", "/seed-local.sh"]
 
+  # ── Optional full-stack backend profile (`docker compose --profile backend up -d`) ──
+  postgres:
+    image: postgres:16-alpine@sha256:6b891167c50d998d68295131f7e0d61062b97e2a898119b5972409f4a81a4a25
+    container_name: gridpay-postgres
+    profiles: ["backend"]
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_USER=gridpay
+      - POSTGRES_PASSWORD=gridpay_local_dev
+      - POSTGRES_DB=gridpay
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./services/crank-worker/sql:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gridpay -d gridpay"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  redis:
+    image: redis:7-alpine@sha256:8e41566a2444d94f372826c31c4957e974540326a7d397574299923561614722
+    container_name: gridpay-redis
+    profiles: ["backend"]
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  crank-worker:
+    build:
+      context: .
+      dockerfile: docker/crank-worker.Dockerfile
+    container_name: gridpay-crank-worker
+    profiles: ["backend"]
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    env_file:
+      - path: .env.local
+        required: false
+    environment:
+      - DATABASE_URL=postgres://gridpay:gridpay_local_dev@postgres:5432/gridpay
+      - CRANK_RPC_URL=http://soroban-rpc:8000
+      - STELLAR_NETWORK_PASSPHRASE=Standalone Network ; February 2017
+      - METRICS_PORT=9090
+    depends_on:
+      postgres:
+        condition: service_healthy
+      soroban-rpc:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:9090/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  relayer:
+    image: node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a
+    container_name: gridpay-relayer
+    profiles: ["backend"]
+    restart: unless-stopped
+    working_dir: /workspace/services/relayer
+    ports:
+      - "8080:8080"
+    env_file:
+      - path: .env.local
+        required: false
+    environment:
+      - NODE_ENV=development
+      - PORT=8080
+      - DATABASE_URL=postgres://gridpay:gridpay_local_dev@postgres:5432/gridpay
+      - REDIS_URL=redis://redis:6379
+      - RELAYER_RPC_URL=http://soroban-rpc:8000
+      - STELLAR_NETWORK_PASSPHRASE=Standalone Network ; February 2017
+    volumes:
+      - ./services/relayer:/workspace/services/relayer
+    command: ["sh", "-c", "npm ci --no-audit --no-fund && npm run build && node dist/index.js"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      soroban-rpc:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 20s
+
 volumes:
   stellar-data:
   gridpay-shared:
+  postgres-data:
+  redis-data:
