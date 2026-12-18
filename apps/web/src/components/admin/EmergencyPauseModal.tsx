@@ -576,13 +576,6 @@ function pausePhrase(
   action: "pause" | "unpause" = "pause"
 ): string {
   const net = network === "mainnet" ? "MAINNET" : network === "testnet" ? "TESTNET" : "LOCALNET";
-  return scope === "all" ? `PAUSE ${net}` : `PAUSE ${scope.toUpperCase()}`;
-}
-
-export function EmergencyPauseModal({
-  open, title = "Emergency Pause", diff, signerAddress, multisigDescription,
-  viewerRole = "signer", network, pauseScope, wasmChecksumExpected, wasmChecksumVerified,
-  countdownSeconds = 5, onConfirm, onCancel,
   const verb = action === "unpause" ? "UNPAUSE" : "PAUSE";
   if (scope === "all") return `${verb} ${net}`;
   return `${verb} ${scope.toUpperCase()}`;
@@ -685,7 +678,6 @@ export function EmergencyPauseModal({
 
   useEffect(() => {
     if (!countingDown) return;
-    if (secondsLeft <= 0) { setCountingDown(false); onConfirm(); return; }
     if (secondsLeft <= 0) {
       setCountingDown(false);
       handleFinalConfirm();
@@ -708,8 +700,6 @@ export function EmergencyPauseModal({
     };
   }
 
-  function handleInitiateCountdown() { setSecondsLeft(countdownSeconds); setCountingDown(true); }
-  function handleAbort() { setCountingDown(false); setSecondsLeft(countdownSeconds); }
   function handleInitiateCountdown() {
     setSecondsLeft(countdownSeconds);
     setCountingDown(true);
@@ -732,7 +722,6 @@ export function EmergencyPauseModal({
   const networkName = networkConfirmationName(network);
 
   return (
-    <ModalShell titleId={titleId} title={`Emergency Pause — ${scopeLabel}`} tier="emergency-pause" dark={dark} onClose={countingDown ? handleAbort : onCancel} modalRef={modalRef}>
     <ModalShell
       titleId={titleId}
       title={`${actionLabel} — ${scopeLabel}`}
@@ -761,8 +750,6 @@ export function EmergencyPauseModal({
       {!countingDown && (
         <>
           {network === "mainnet" && (
-            <div role="alert" style={{ marginBlockEnd: 14, paddingBlock: 10, paddingInline: 14, background: dark ? "#450A0A" : "#FEF2F2", border: `1px solid ${dark ? "#F87171" : "#EF4444"}`, borderRadius: 6, fontSize: 13, color: dark ? "#FEE2E2" : "#7F1D1D", fontWeight: 600 }}>
-              ⚠ You are about to pause {scopeLabel} on MAINNET. This will halt all affected transactions until manually resumed.
             <div
               role="alert"
               style={{
@@ -1072,9 +1059,6 @@ export function EmergencyPauseModal({
               style={{ paddingBlock: 9, paddingInline: 18, background: "none", border: `1px solid ${border}`, borderRadius: 6, fontSize: 13, color: dark ? "#D1D5DB" : "#374151", cursor: "pointer" }}>
               Cancel
             </button>
-            <ConfirmButton disabled={!allGuardsPassed} viewerRole={viewerRole}
-              label={`Execute Pause${network === "mainnet" && pauseScope === "all" ? " (5s countdown)" : ""} →`}
-              dark={dark} onClick={network === "mainnet" ? handleInitiateCountdown : onConfirm} disabledReasonId={disabledReasonId} />
             <ConfirmButton
               disabled={!allGuardsPassed || step !== 2}
               viewerRole={viewerRole}

@@ -463,9 +463,6 @@ function ContractTile({ contract, viewerRole, dark, locale }: ContractTileProps)
         aria-label={`${contract.name} contract: ${statusLabel(contract.status)} — click for details`}
         style={{ display: "flex", alignItems: "center", gap: 7, paddingBlock: 7, paddingInline: 12, background: tk.bg, border: `1px solid ${tk.border}`, borderRadius: 7, cursor: "pointer", transition: "opacity 0.15s" }}>
         <StatusDot color={tk.dot} pulse={contract.status === "critical"} />
-        <div style={{ textAlign: "start" }}>
-          <div style={{ fontSize: 12, fontWeight: 700, color: tk.text, whiteSpace: "nowrap" }}>{contract.name}</div>
-          <div style={{ fontSize: 10, color: tk.text, opacity: 0.75, fontWeight: 500 }}>{statusLabel(contract.status)}</div>
         <div style={{ textAlign: "left" }}>
           <div style={{ fontSize: 12, fontWeight: 700, color: tk.text, whiteSpace: "nowrap" }}>
             {contract.name}
@@ -527,16 +524,6 @@ export function ContractHealthMatrix({
   );
 
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-      <span style={{ fontSize: 12, fontWeight: 600, color: textMuted, whiteSpace: "nowrap" }}>System Health</span>
-      {contracts.map((c) => (
-        <ContractTile key={c.name} contract={c} viewerRole={viewerRole} dark={dark} locale={locale} />
-      ))}
-      {lastSyncAgo && (
-        <span style={{ fontSize: 11, color: textMuted, marginInlineStart: "auto", whiteSpace: "nowrap" }}>
-          Last sync: {lastSyncAgo}
-        </span>
-      )}
     <div
       style={{
         display: "flex",
@@ -593,12 +580,12 @@ export function ContractHealthMatrix({
 // ---------------------------------------------------------------------------
 
 export function AdminHeader({
-  network, contracts, viewerRole = "signer", lastSyncAgo, onEmergencyPauseClick, locale,
   network,
   contracts,
   viewerRole = "signer",
   lastSyncAgo,
   onEmergencyPauseClick,
+  locale,
   syncing = false,
   backoffMs = 0,
   rpcError = null,

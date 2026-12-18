@@ -455,6 +455,8 @@ export function formatRunwayHours(hours: number): string {
   const m = Math.round((hours - h) * 60);
   return `${h}h ${String(m).padStart(2, '0')}m`;
 }
+
+/**
  * BigInt-safe amount formatting utilities for Cypher GridPay.
  *
  * All monetary math is performed with `bigint` arithmetic to avoid IEEE-754
@@ -590,7 +592,7 @@ export function splitAmount(
  * formatAmount(1n, 7)          // "0.0000001"
  * formatAmount(-5n, 2)         // "-0.05"
  */
-export function formatAmount(
+export function formatBigIntAmount(
   rawAmount: bigint | number | string,
   decimals: number,
   options: {
@@ -672,7 +674,7 @@ export function formatCurrency(
     ...formatOptions
   } = options;
 
-  const formatted = formatAmount(rawAmount, decimals, formatOptions);
+  const formatted = formatBigIntAmount(rawAmount, decimals, formatOptions);
   return symbolPosition === 'prefix'
     ? `${symbol}${separator}${formatted}`
     : `${formatted}${separator}${symbol}`;

@@ -49,7 +49,6 @@ import {
 const TOTAL_BPS = 10_000;
 const EXAMPLE_AMOUNT_USDC = 100;
 const DEFAULT_MAX_RECIPIENTS = 10;
-const DEFAULT_PROTOCOL_FEE_BPS = 50;
 const DEFAULT_PROTOCOL_FEE_BPS = 50; // 0.50 %
 const EMPTY_FORWARD_CONFIGS: ForwardEdge[] = [];
 
@@ -156,8 +155,6 @@ type EditorAction =
 function initialRecipient(overrides?: Partial<SplitRecipient>): SplitRecipient {
   return { id: uid(), address: "", share_bps: 0, isDustSink: false, ...overrides };
 }
-function initialForwardingRule(): ForwardingRule {
-  return { id: uid(), forward_to: "", forward_bps: 0, active: true };
 
 function initialForwardingRule(merchant: string): ForwardingRule {
   return {
@@ -235,11 +232,6 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
       [rows[idx], rows[newIdx]] = [rows[newIdx], rows[idx]];
       return { ...state, recipients: rows };
     }
-    case "RESET":             return { ...initialState, recipients: [initialRecipient({ share_bps: TOTAL_BPS, isDustSink: true })] };
-    case "ADD_FORWARD_RULE":  return { ...state, forwardingRules: [...state.forwardingRules, initialForwardingRule()] };
-    case "REMOVE_FORWARD_RULE": return { ...state, forwardingRules: state.forwardingRules.filter((r) => r.id !== action.id) };
-    case "UPDATE_FORWARD_RULE": return { ...state, forwardingRules: state.forwardingRules.map((r) => r.id === action.id ? { ...r, ...action.patch } : r) };
-    default: return state;
 
     case "RESET":
       return {
@@ -417,8 +409,6 @@ interface ForwardingRuleRowProps {
   onRemove: (id: string) => void;
 }
 
-function ForwardingRuleRow({ rule, inputMode, onChange, onRemove }: ForwardingRuleRowProps) {
-  const isInvalid = rule.forward_to.trim() !== "" && !isValidStellarAddress(rule.forward_to);
 function ForwardingRuleRow({
   rule,
   inputMode,
@@ -444,10 +434,6 @@ function ForwardingRuleRow({
   }
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "1fr 160px 60px auto", gap: 8, alignItems: "center", paddingBlock: 8, borderBlockEnd: "1px solid #f3f4f6" }}>
-      <div>
-        <input type="text" dir="ltr" aria-label="Forward-to Stellar address"
-          placeholder="Forward-to G… or C…" value={rule.forward_to}
     <div
       style={{
         display: "grid",
@@ -518,16 +504,6 @@ function ForwardingRuleRow({
 // Flow Preview (SVG)
 // ---------------------------------------------------------------------------
 
-interface FlowPreviewProps { recipients: SplitRecipient[]; forwardingRules: ForwardingRule[]; protocolFeeBps: number; cycleAddresses: string[] | null; }
-
-function FlowPreview({ recipients, forwardingRules, protocolFeeBps, cycleAddresses }: FlowPreviewProps) {
-  const W = 580;
-  const H = Math.max(200, 60 + recipients.length * 60 + 40);
-  const afterFeeBps = TOTAL_BPS - protocolFeeBps;
-  const protocolFeeUsdc = ((protocolFeeBps / TOTAL_BPS) * EXAMPLE_AMOUNT_USDC).toFixed(2);
-  const NODE_W = 130; const NODE_H = 32;
-  const customerX = 10; const feeX = 10; const recipientX = 230; const forwardX = 420;
-  const customerY = 20; const feeY = customerY + 60; const recipientStartY = feeY + 20; const recipientGap = 52;
 interface FlowPreviewProps {
   recipients: SplitRecipient[];
   forwardingRules: ForwardingRule[];
@@ -599,17 +575,6 @@ function FlowPreview({
       </g>
       {recipients.map((r, i) => {
         const ry = recipientStartY + i * recipientGap;
-        const shareUsdc = bpsToUsdc(r.share_bps, protocolFeeBps);
-        const isCyclic = cycleAddresses?.includes(r.address);
-        const fwdRule = forwardingRules.find((f) => f.active && f.forward_to !== r.address);
-        return (
-          <g key={r.id}>
-            <line x1={feeX + NODE_W} y1={feeY + NODE_H / 2} x2={recipientX} y2={ry + NODE_H / 2} stroke={isCyclic ? "#ef4444" : "#94a3b8"} strokeWidth={Math.max(1, (r.share_bps / TOTAL_BPS) * 8)} strokeDasharray={isCyclic ? "4 2" : undefined} markerEnd="url(#arrow)" />
-            <g tabIndex={0} aria-label={`Recipient ${truncAddr(r.address)}: ${bpsToPct(r.share_bps).toFixed(2)}%, ${shareUsdc} USDC${r.isDustSink ? ", dust-sink" : ""}`}>
-              <rect x={recipientX} y={ry} width={NODE_W} height={NODE_H} rx={4} fill={isCyclic ? "#fee2e2" : "#dcfce7"} stroke={isCyclic ? "#ef4444" : "#86efac"} />
-              <text x={recipientX + 8} y={ry + 13} fontSize={10} fill="#166534" fontWeight="bold">{truncAddr(r.address)}{r.isDustSink ? " ★" : ""}</text>
-              <text x={recipientX + 8} y={ry + 25} fontSize={10} fill="#166534">{r.share_bps} bps · {shareUsdc} USDC</text>
-              {isCyclic && <text x={recipientX + NODE_W - 40} y={ry + 20} fontSize={10} fill="#ef4444" fontWeight="bold">⚠ LOOP</text>}
         const shareUsdc = formatStroops(settlement.payouts[i]?.netStroops ?? 0n);
         const isProblem = highlighted.has(r.address.trim());
 
@@ -668,11 +633,6 @@ function FlowPreview({
             </g>
             {fwdRule && fwdRule.forward_to && (
               <>
-                <line x1={recipientX + NODE_W} y1={ry + NODE_H / 2} x2={forwardX} y2={ry + NODE_H / 2} stroke="#a78bfa" strokeWidth={1.5} strokeDasharray="4 2" markerEnd="url(#arrowPurple)" />
-                <g tabIndex={0} aria-label={`Forward to ${truncAddr(fwdRule.forward_to)}: ${fwdRule.forward_bps} bps`}>
-                  <rect x={forwardX} y={ry} width={NODE_W - 10} height={NODE_H} rx={4} fill="#ede9fe" stroke="#a78bfa" />
-                  <text x={forwardX + 6} y={ry + 13} fontSize={9} fill="#5b21b6" fontWeight="bold">→ {truncAddr(fwdRule.forward_to)}</text>
-                  <text x={forwardX + 6} y={ry + 25} fontSize={9} fill="#5b21b6">{fwdRule.forward_bps} bps</text>
                 <line
                   x1={recipientX + NODE_W}
                   y1={ry + NODE_H / 2}
@@ -742,9 +702,6 @@ function FlowPreview({
 // Compact table
 // ---------------------------------------------------------------------------
 
-function CompactTable({ recipients, protocolFeeBps }: { recipients: SplitRecipient[]; protocolFeeBps: number }) {
-  const thStyle: React.CSSProperties = { paddingBlock: 6, paddingInline: 8, textAlign: "start", fontWeight: 600, borderBlockEnd: "2px solid #e5e7eb" };
-  const tdStyle: React.CSSProperties = { paddingBlock: 5, paddingInline: 8, fontFamily: "monospace" };
 function CompactTable({
   recipients,
   protocolFeeBps,
@@ -752,6 +709,8 @@ function CompactTable({
   recipients: SplitRecipient[];
   protocolFeeBps: number;
 }) {
+  const thStyle: React.CSSProperties = { paddingBlock: 6, paddingInline: 8, textAlign: "start", fontWeight: 600, borderBlockEnd: "2px solid #e5e7eb" };
+  const tdStyle: React.CSSProperties = { paddingBlock: 5, paddingInline: 8, fontFamily: "monospace" };
   const settlement = useMemo(
     () =>
       calculateSettlement({
@@ -781,9 +740,6 @@ function CompactTable({
               </span>
               {r.isDustSink ? " ★" : ""}
             </td>
-            <td style={tdStyle}><span dir="ltr" style={{ unicodeBidi: "isolate" }}>{r.share_bps}</span></td>
-            <td style={tdStyle}><span dir="ltr" style={{ unicodeBidi: "isolate" }}>{bpsToPct(r.share_bps).toFixed(2)}%</span></td>
-            <td style={tdStyle}><span dir="ltr" style={{ unicodeBidi: "isolate" }}>{bpsToUsdc(r.share_bps, protocolFeeBps)}</span></td>
             <td style={tdStyle}>{r.share_bps}</td>
             <td style={tdStyle}>{bpsToPct(r.share_bps).toFixed(2)}%</td>
             <td style={tdStyle}>
@@ -801,12 +757,6 @@ function CompactTable({
 // ---------------------------------------------------------------------------
 
 export function SplitAllocationEditor({
-  merchantAddress, maxRecipients = DEFAULT_MAX_RECIPIENTS,
-  protocolFeeBps = DEFAULT_PROTOCOL_FEE_BPS, onSave,
-}: SplitAllocationEditorProps) {
-  const [state, dispatch] = useReducer(editorReducer, initialState);
-  const [forwardingOpen, setForwardingOpen] = useState(false);
-  const [confirmReset, setConfirmReset]     = useState(false);
   merchantAddress,
   maxRecipients = DEFAULT_MAX_RECIPIENTS,
   protocolFeeBps = DEFAULT_PROTOCOL_FEE_BPS,
@@ -829,18 +779,6 @@ export function SplitAllocationEditor({
   const totalBps = recipients.reduce((s, r) => s + r.share_bps, 0);
   const isExact  = totalBps === TOTAL_BPS;
 
-  const addressCounts = recipients.reduce<Record<string, number>>((acc, r) => {
-    const a = r.address.trim();
-    if (a) acc[a] = (acc[a] ?? 0) + 1;
-    return acc;
-  }, {});
-  const duplicateAddresses = new Set(Object.entries(addressCounts).filter(([, c]) => c > 1).map(([a]) => a));
-
-  const cycleAddresses = useMemo(() => detectForwardingCycle(forwardingRules, recipients), [forwardingRules, recipients]);
-
-  const hasInvalidAddresses = recipients.some((r) => r.address.trim() !== "" && !isValidStellarAddress(r.address));
-  const hasForwardInvalid   = forwardingRules.some((r) => r.forward_to.trim() !== "" && !isValidStellarAddress(r.forward_to));
-  const canSave = isExact && duplicateAddresses.size === 0 && !hasInvalidAddresses && !hasForwardInvalid && cycleAddresses === null && recipients.every((r) => r.address.trim() !== "");
   const duplicateAddresses = useMemo(
     () => findDuplicateAddresses(recipients.map((r) => r.address)),
     [recipients]
@@ -905,8 +843,6 @@ export function SplitAllocationEditor({
   function handleSave() {
     if (!canSave || !onSave) return;
     onSave({
-      recipients: recipients.map((r) => ({ address: r.address.trim(), share_bps: r.share_bps })),
-      forwardingRules: forwardingRules.map((r) => ({ merchant: merchantAddress, forward_to: r.forward_to.trim(), forward_bps: r.forward_bps, active: r.active })),
       recipients: recipients.map((r) => ({
         address: r.address.trim(),
         share_bps: r.share_bps,
@@ -1031,8 +967,6 @@ export function SplitAllocationEditor({
             </div>
           )}
 
-          {cycleAddresses && (
-            <div role="alert" style={{ background: "#fef2f2", border: "1px solid #fca5a5", borderRadius: 4, paddingBlock: 8, paddingInline: 10, fontSize: 12, color: "#991b1b", marginBlockEnd: 8 }}>
           {/* Forwarding cycle error banner */}
           {forwardAnalysis.cycles.map((cycle, index) => (
             <div
@@ -1051,8 +985,6 @@ export function SplitAllocationEditor({
               <strong>⚠ Cycle detected:</strong>{" "}
               {cycle.map((a, i) => (
                 <span key={i}>
-                  <code dir="ltr" style={{ unicodeBidi: "isolate", fontFamily: "monospace" }}>{a.length > 10 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a}</code>
-                  {i < cycleAddresses.length - 1 ? " → " : ""}
                   <code style={{ fontFamily: "monospace" }}>
                     {a.length > 10 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a}
                   </code>
@@ -1131,10 +1063,6 @@ export function SplitAllocationEditor({
             </div>
           )}
 
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBlockStart: 8 }}>
-            <button type="button" onClick={() => dispatch({ type: "ADD_RECIPIENT" })} disabled={recipients.length >= maxRecipients} style={toolbarBtn(recipients.length >= maxRecipients)}>+ Add Recipient</button>
-            <button type="button" onClick={() => dispatch({ type: "SPLIT_EVENLY" })} style={toolbarBtn(false)}>Split Evenly</button>
-            <button type="button" onClick={handleReset} style={toolbarBtn(false, true)}>Reset</button>
           {/* Toolbar */}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
             <button
@@ -1201,9 +1129,6 @@ export function SplitAllocationEditor({
                   Merchant:{" "}
                   <code dir="ltr" style={{ unicodeBidi: "isolate", fontFamily: "monospace" }}>{merchantAddress || "—"}</code>
                 </p>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 160px 60px auto", gap: 8, fontSize: 11, color: "#6b7280", paddingBlockEnd: 4, borderBlockEnd: "1px solid #e5e7eb" }}>
-                  <span>Forward-to Address</span><span>Amount</span><span>Active</span><span>Del</span>
-
                 {/* Column headers */}
                 <div
                   style={{
@@ -1227,8 +1152,6 @@ export function SplitAllocationEditor({
                     onChange={(id, patch) => dispatch({ type: "UPDATE_FORWARD_RULE", id, patch })}
                     onRemove={(id) => dispatch({ type: "REMOVE_FORWARD_RULE", id })} />
                 ))}
-                <button type="button" onClick={() => dispatch({ type: "ADD_FORWARD_RULE" })} style={{ ...toolbarBtn(false), marginBlockStart: 8 }}>+ Add Forwarding Rule</button>
-
                 <button
                   type="button"
                   onClick={() =>
@@ -1242,10 +1165,6 @@ export function SplitAllocationEditor({
             )}
           </div>
 
-          {/* Save */}
-          <button type="button" onClick={handleSave} disabled={!canSave}
-            title={!canSave ? "Resolve all errors before saving" : "Save configuration to contract"}
-            style={{ marginBlockStart: 16, paddingBlock: 10, paddingInline: 20, background: canSave ? "#16a34a" : "#d1d5db", color: canSave ? "#fff" : "#6b7280", border: "none", borderRadius: 6, fontSize: 14, fontWeight: 600, cursor: canSave ? "pointer" : "not-allowed", width: "100%" }}>
           {/* Reusable split presets */}
           <div
             style={{
@@ -1357,8 +1276,6 @@ export function SplitAllocationEditor({
             </span>
           </h3>
 
-          <div style={{ border: "1px solid #e5e7eb", borderRadius: 6, paddingBlock: 12, paddingInline: 12, background: "#fafafa", overflowX: "auto" }}>
-            <FlowPreview recipients={recipients} forwardingRules={forwardingRules} protocolFeeBps={protocolFeeBps} cycleAddresses={cycleAddresses} />
           {/* SVG diagram */}
           <div
             style={{

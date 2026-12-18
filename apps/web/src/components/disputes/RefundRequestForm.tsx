@@ -1,27 +1,3 @@
-import React, { useMemo, useState } from 'react';
-
-export type RefundReasonCode =
-  | 'ProductDefect'
-  | 'DuplicateCharge'
-  | 'NonDelivery'
-  | 'WrongItem'
-  | 'UnauthorizedTransaction'
-  | 'Other';
-
-export interface RefundPolicySnapshot {
-  policyId: string;
-  windowDays: number;
-  restockingFeeBps: number;
-  coolingOffHours: number;
-  capturedAt: string;
-}
-
-export interface NetRefundPreview {
-  grossAmount: number;
-  restockingFee: number;
-  processingFee: number;
-  netAmount: number;
-  currency: string;
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 /**
@@ -89,274 +65,6 @@ export interface NetRefundPreview {
 
 export interface RefundEligibility {
   eligible: boolean;
-  instantAutoRefund: boolean;
-  reason?: 'expired_window' | 'already_refunded' | 'rate_limited' | 'locked_in_escrow';
-  message?: string;
-}
-
-export interface EvidenceFile {
-  id: string;
-  name: string;
-  sizeBytes: number;
-  sha256: string;
-}
-
-export interface RefundRequestFormProps {
-  paymentId: string;
-  policy: RefundPolicySnapshot;
-  preview: NetRefundPreview;
-  eligibility: RefundEligibility;
-  onSubmit?: (payload: {
-    paymentId: string;
-    reasonCode: RefundReasonCode;
-    evidence: EvidenceFile[];
-  }) => void;
-  onOpenEscrowDispute?: () => void;
-}
-
-interface ReasonOption {
-  code: RefundReasonCode;
-  label: string;
-  scenario: string;
-  evidence: string[];
-}
-
-const REASON_OPTIONS: ReasonOption[] = [
-  {
-    code: 'ProductDefect',
-    label: 'Item arrived damaged or defective',
-    scenario: 'The product does not work or arrived broken.',
-    evidence: ['Photos of the damage', 'Unboxing video if available', 'Merchant chat confirming the defect'],
-  },
-  {
-    code: 'DuplicateCharge',
-    label: 'Charged twice',
-    scenario: 'You were billed more than once for the same order.',
-    evidence: ['Bank or card statement showing both charges', 'Order confirmation'],
-  },
-  {
-    code: 'NonDelivery',
-    label: 'Never received the item',
-    scenario: 'The order never arrived and tracking is missing or stale.',
-    evidence: ['Tracking number and carrier status', 'Merchant messages about shipping'],
-  },
-  {
-    code: 'WrongItem',
-    label: 'Received the wrong item',
-    scenario: 'A different product or size arrived.',
-    evidence: ['Photo of the item received', 'Original order listing'],
-  },
-  {
-    code: 'UnauthorizedTransaction',
-    label: 'I did not authorize this charge',
-    scenario: 'The payment was made without your consent.',
-    evidence: ['Statement highlighting the charge', 'Any fraud report reference'],
-  },
-  {
-    code: 'Other',
-    label: 'Something else',
-    scenario: 'Another issue not covered above.',
-    evidence: ['A written description of the issue', 'Any supporting screenshots'],
-  },
-];
-
-const STEPS = ['Select Issue', 'Eligibility & Net Payout', 'Attach Evidence', 'Review & Submit'] as const;
-
-const formatMoney = (amount: number, currency: string) =>
-  `${currency} ${amount.toFixed(2)}`;
-
-const INELIGIBLE_NEXT_STEPS: Record<string, string> = {
-  expired_window: 'The merchant refund window has closed. You may still open an Escrow Dispute.',
-  already_refunded: 'This payment was already fully refunded. No further action is needed.',
-  rate_limited: 'Too many recent claims were filed. Please wait before filing again.',
-  locked_in_escrow: 'Funds are locked in escrow. Open an Escrow Dispute to resolve this.',
-};
-
-export const RefundRequestForm: React.FC<RefundRequestFormProps> = ({
-  paymentId,
-  policy,
-  preview,
-  eligibility,
-  onSubmit,
-  onOpenEscrowDispute,
-}) => {
-  const [step, setStep] = useState(0);
-  const [reasonCode, setReasonCode] = useState<RefundReasonCode | null>(null);
-  const [evidence, setEvidence] = useState<EvidenceFile[]>([]);
-
-  const selectedReason = useMemo(
-    () => REASON_OPTIONS.find((option) => option.code === reasonCode) ?? null,
-    [reasonCode],
-  );
-
-  const totalEvidenceBytes = evidence.reduce((sum, file) => sum + file.sizeBytes, 0);
-
-  const canAdvance =
-    (step === 0 && reasonCode !== null) ||
-    (step === 1 && eligibility.eligible) ||
-    step === 2 ||
-    step === 3;
-
-  const handleFiles = (files: FileList | null) => {
-    if (!files) return;
-    const next: EvidenceFile[] = Array.from(files).map((file, index) => ({
-      id: `${Date.now()}-${index}`,
-      name: file.name,
-      sizeBytes: file.size,
-      sha256: 'pending-local-hash',
-    }));
-    setEvidence((prev) => [...prev, ...next]);
-  };
-
-  const handleSubmit = () => {
-    if (!reasonCode || !eligibility.eligible) return;
-    onSubmit?.({ paymentId, reasonCode, evidence });
-  };
-
-  return (
-    <div className="refund-wizard">
-      <ol className="refund-wizard__steps">
-        {STEPS.map((label, index) => (
-          <li
-            key={label}
-            className={index === step ? 'is-active' : index < step ? 'is-complete' : ''}
-          >
-            {index + 1}. {label}
-          </li>
-        ))}
-      </ol>
-
-      {step === 0 && (
-        <section aria-label="Select issue">
-          <h2>What went wrong?</h2>
-          <div className="refund-wizard__cards">
-            {REASON_OPTIONS.map((option) => (
-              <button
-                key={option.code}
-                type="button"
-                className={reasonCode === option.code ? 'is-selected' : ''}
-                onClick={() => setReasonCode(option.code)}
-              >
-                <strong>{option.label}</strong>
-                <span>{option.scenario}</span>
-              </button>
-            ))}
-          </div>
-          {selectedReason && (
-            <aside className="refund-wizard__guidance">
-              <h3>Evidence that strengthens this claim</h3>
-              <ul>
-                {selectedReason.evidence.map((item) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
-            </aside>
-          )}
-        </section>
-      )}
-
-      {step === 1 && (
-        <section aria-label="Eligibility and net payout preview">
-          <h2>Eligibility &amp; Net Payout</h2>
-          <dl className="refund-wizard__policy">
-            <dt>Merchant policy at time of purchase</dt>
-            <dd>
-              {policy.policyId} — {policy.windowDays}-day window,{' '}
-              {(policy.restockingFeeBps / 100).toFixed(2)}% restocking fee
-            </dd>
-            <dt>Cooling-off period</dt>
-            <dd>{policy.coolingOffHours}h</dd>
-          </dl>
-          <dl className="refund-wizard__payout">
-            <dt>Gross amount</dt>
-            <dd>{formatMoney(preview.grossAmount, preview.currency)}</dd>
-            <dt>Restocking fee</dt>
-            <dd>-{formatMoney(preview.restockingFee, preview.currency)}</dd>
-            <dt>Processing fee</dt>
-            <dd>-{formatMoney(preview.processingFee, preview.currency)}</dd>
-            <dt>Expected net payout</dt>
-            <dd>{formatMoney(preview.netAmount, preview.currency)}</dd>
-          </dl>
-          {eligibility.eligible ? (
-            <p className="refund-wizard__qualify">
-              {eligibility.instantAutoRefund
-                ? 'This claim qualifies for Instant Auto-Refund.'
-                : 'This claim will go to Merchant Review.'}
-            </p>
-          ) : (
-            <div className="refund-wizard__ineligible" role="alert">
-              <p>{eligibility.message ?? 'This payment is not eligible for a refund.'}</p>
-              {eligibility.reason && <p>{INELIGIBLE_NEXT_STEPS[eligibility.reason]}</p>}
-              {onOpenEscrowDispute && (
-                <button type="button" onClick={onOpenEscrowDispute}>
-                  Open Escrow Dispute instead
-                </button>
-              )}
-            </div>
-          )}
-        </section>
-      )}
-
-      {step === 2 && (
-        <section aria-label="Attach evidence">
-          <h2>Attach Evidence</h2>
-          <label className="refund-wizard__dropzone">
-            <input
-              type="file"
-              multiple
-              onChange={(event) => handleFiles(event.target.files)}
-            />
-            Drag and drop files here, or click to browse.
-          </label>
-          <p className="refund-wizard__privacy">
-            EXIF metadata is stripped locally before upload. Only a SHA-256 hash is
-            committed on-chain; file contents are stored off-chain.
-          </p>
-          <ul className="refund-wizard__evidence">
-            {evidence.map((file) => (
-              <li key={file.id}>
-                <span>{file.name}</span>
-                <code>{file.sha256}</code>
-                <span className="badge">EXIF metadata stripped locally</span>
-              </li>
-            ))}
-          </ul>
-          <p className="refund-wizard__meter">
-            {evidence.length} file(s) — {(totalEvidenceBytes / 1024).toFixed(1)} KB
-          </p>
-        </section>
-      )}
-
-      {step === 3 && (
-        <section aria-label="Review and submit">
-          <h2>Review &amp; Submit</h2>
-          <p>Reason: {selectedReason?.label ?? '—'}</p>
-          <p>Evidence attached: {evidence.length}</p>
-          <p className="refund-wizard__timeline">
-            Merchant has 48h to respond. If denied, you may appeal after the{' '}
-            {policy.coolingOffHours}h cooling-off window.
-          </p>
-          <button type="button" onClick={handleSubmit} disabled={!eligibility.eligible}>
-            Submit Refund Request
-          </button>
-        </section>
-      )}
-
-      <footer className="refund-wizard__nav">
-        <button type="button" disabled={step === 0} onClick={() => setStep((s) => s - 1)}>
-          Back
-        </button>
-        {step < STEPS.length - 1 && (
-          <button type="button" disabled={!canAdvance} onClick={() => setStep((s) => s + 1)}>
-            Next
-          </button>
-        )}
-      </footer>
-    </div>
-  );
-};
-
-export default RefundRequestForm;
   /** Reason the payment is not refundable, if any. */
   reason?: string;
   /** Ledger timestamp (seconds since epoch) after which refunds are no longer allowed. */
@@ -390,12 +98,23 @@ export interface RefundSdkClient {
 }
 
 export interface RefundRequestFormProps {
-  paymentId: string;
-  sdk: RefundSdkClient;
+  paymentId?: string;
+  sdk?: RefundSdkClient;
   /** Optional partial refund amount, in stroops. Defaults to full refund. */
   amount?: string;
+  /** Optional maximum refundable amount in stroops for partial vs full bounds validation. */
+  maxAmount?: string;
+  /** Optional externally synchronized ledger timestamp (seconds since epoch). */
+  ledgerNow?: number | null;
   /** Called after a successful on-chain submission. */
   onSubmitted?: (result: RequestRefundResult) => void;
+  /** Optional direct submit callback when sdk is not provided (e.g. DisputeWorkspace). */
+  onSubmit?: (payload: {
+    paymentId: string;
+    reasonCode: RefundReasonCode;
+    amount?: string;
+    notes?: string;
+  }) => Promise<void> | void;
   /** Called whenever the selected reason code changes. */
   onReasonChange?: (reason: RefundReasonCode | null) => void;
   /** Optional class name for layout integration. */
@@ -440,22 +159,35 @@ function formatDuration(totalSeconds: number): string {
 }
 
 export const RefundRequestForm: React.FC<RefundRequestFormProps> = ({
-  paymentId,
+  paymentId = '',
   sdk,
   amount,
+  maxAmount,
+  ledgerNow: externalLedgerNow,
   onSubmitted,
+  onSubmit,
   onReasonChange,
   className,
 }) => {
+  const [localPaymentId, setLocalPaymentId] = useState(paymentId);
+  const effectivePaymentId = paymentId || localPaymentId;
+  const [refundMode, setRefundMode] = useState<'full' | 'partial'>(amount ? 'partial' : 'full');
+  const [partialAmount, setPartialAmount] = useState(amount ?? '');
   const [reasonCode, setReasonCode] = useState<RefundReasonCode | null>(null);
   const [description, setDescription] = useState('');
-  const [eligibility, setEligibility] = useState<RefundEligibility | null>(null);
+  const [eligibility, setEligibility] = useState<RefundEligibility | null>(
+    sdk ? null : { eligible: true },
+  );
   const [eligibilityError, setEligibilityError] = useState<string | null>(null);
   const [preview, setPreview] = useState<NetRefundPreview | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
-  const [ledgerNow, setLedgerNow] = useState<number | null>(null);
+  const [syncedLedgerNow, setSyncedLedgerNow] = useState<number | null>(null);
+  const ledgerNow = externalLedgerNow !== undefined ? externalLedgerNow : syncedLedgerNow;
   const [submitState, setSubmitState] = useState<SubmitState>({ status: 'idle' });
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  const effectiveAmount =
+    refundMode === 'partial' ? (partialAmount.trim() || undefined) : amount;
 
   const mountedRef = useRef(true);
   useEffect(() => {
@@ -467,12 +199,16 @@ export const RefundRequestForm: React.FC<RefundRequestFormProps> = ({
 
   // ---- Eligibility check ---------------------------------------------------
   useEffect(() => {
+    if (!sdk || !effectivePaymentId) {
+      if (!sdk) setEligibility({ eligible: true });
+      return;
+    }
     let cancelled = false;
     setEligibility(null);
     setEligibilityError(null);
 
     sdk
-      .canRefundPayment({ paymentId })
+      .canRefundPayment({ paymentId: effectivePaymentId })
       .then((result) => {
         if (!cancelled && mountedRef.current) setEligibility(result);
       })
@@ -487,10 +223,11 @@ export const RefundRequestForm: React.FC<RefundRequestFormProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [sdk, paymentId]);
+  }, [sdk, effectivePaymentId]);
 
   // ---- Ledger timestamp sync ----------------------------------------------
   useEffect(() => {
+    if (!sdk || externalLedgerNow !== undefined) return;
     let cancelled = false;
     let timer: ReturnType<typeof setInterval> | undefined;
 
@@ -498,7 +235,7 @@ export const RefundRequestForm: React.FC<RefundRequestFormProps> = ({
       sdk
         .getLatestLedgerTimestamp()
         .then((ts) => {
-          if (!cancelled && mountedRef.current) setLedgerNow(ts);
+          if (!cancelled && mountedRef.current) setSyncedLedgerNow(ts);
         })
         .catch(() => {
           /* keep last known ledger time on transient failures */
@@ -512,11 +249,11 @@ export const RefundRequestForm: React.FC<RefundRequestFormProps> = ({
       cancelled = true;
       if (timer) clearInterval(timer);
     };
-  }, [sdk]);
+  }, [sdk, externalLedgerNow]);
 
   // ---- Net refund preview --------------------------------------------------
   useEffect(() => {
-    if (!reasonCode) {
+    if (!sdk || !reasonCode || !effectivePaymentId) {
       setPreview(null);
       setPreviewError(null);
       return;
@@ -525,7 +262,7 @@ export const RefundRequestForm: React.FC<RefundRequestFormProps> = ({
     setPreviewError(null);
 
     sdk
-      .previewNetRefund({ paymentId, reasonCode, amount })
+      .previewNetRefund({ paymentId: effectivePaymentId, reasonCode, amount: effectiveAmount })
       .then((result) => {
         if (!cancelled && mountedRef.current) setPreview(result);
       })
@@ -541,7 +278,7 @@ export const RefundRequestForm: React.FC<RefundRequestFormProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [sdk, paymentId, reasonCode, amount]);
+  }, [sdk, effectivePaymentId, reasonCode, effectiveAmount]);
 
   const handleReasonChange = useCallback(
     (event: React.ChangeEvent<HTMLSelectElement>) => {
@@ -590,6 +327,15 @@ export const RefundRequestForm: React.FC<RefundRequestFormProps> = ({
       errors.description = `Description must be at most ${MAX_DESCRIPTION_LENGTH} characters`;
     }
 
+    if (refundMode === 'partial') {
+      const trimmed = partialAmount.trim();
+      if (!/^\d+$/.test(trimmed) || BigInt(trimmed) <= 0n) {
+        errors.amount = 'Partial refund amount must be a positive integer (in stroops)';
+      } else if (maxAmount && /^\d+$/.test(maxAmount) && BigInt(trimmed) > BigInt(maxAmount)) {
+        errors.amount = `Partial refund amount cannot exceed ${formatStroops(maxAmount)} (${maxAmount} stroops)`;
+      }
+    }
+
     if (eligibility && !eligibility.eligible) {
       errors.eligibility = eligibility.reason ?? 'This payment is not eligible for a refund';
     }
@@ -600,7 +346,7 @@ export const RefundRequestForm: React.FC<RefundRequestFormProps> = ({
 
     setFieldErrors(errors);
     return Object.keys(errors).length === 0;
-  }, [reasonCode, description, eligibility, refundWindowExpired]);
+  }, [reasonCode, description, refundMode, partialAmount, maxAmount, eligibility, refundWindowExpired]);
 
   const handleSubmit = useCallback(
     async (event: React.FormEvent<HTMLFormElement>) => {
@@ -612,15 +358,29 @@ export const RefundRequestForm: React.FC<RefundRequestFormProps> = ({
 
       setSubmitState({ status: 'submitting' });
       try {
-        const result = await sdk.requestRefund({
-          paymentId,
-          reasonCode,
-          description: description.trim(),
-          amount,
-        });
-        if (!mountedRef.current) return;
-        setSubmitState({ status: 'success', result });
-        onSubmitted?.(result);
+        if (sdk) {
+          const result = await sdk.requestRefund({
+            paymentId: effectivePaymentId,
+            reasonCode,
+            description: description.trim(),
+            amount: effectiveAmount,
+          });
+          if (!mountedRef.current) return;
+          setSubmitState({ status: 'success', result });
+          onSubmitted?.(result);
+        } else {
+          await onSubmit?.({
+            paymentId: effectivePaymentId,
+            reasonCode,
+            amount: effectiveAmount,
+            notes: description.trim() || undefined,
+          });
+          if (!mountedRef.current) return;
+          setSubmitState({
+            status: 'success',
+            result: { refundId: 'pending', txHash: 'pending' },
+          });
+        }
       } catch (err: unknown) {
         if (!mountedRef.current) return;
         setSubmitState({
@@ -629,7 +389,7 @@ export const RefundRequestForm: React.FC<RefundRequestFormProps> = ({
         });
       }
     },
-    [sdk, paymentId, reasonCode, description, amount, validate, submitState.status, onSubmitted],
+    [sdk, effectivePaymentId, reasonCode, description, effectiveAmount, validate, submitState.status, onSubmitted, onSubmit],
   );
 
   const submitDisabled =
@@ -649,9 +409,21 @@ export const RefundRequestForm: React.FC<RefundRequestFormProps> = ({
     >
       <header>
         <h2>Request a refund</h2>
-        <p>
-          Payment <code>{paymentId}</code>
-        </p>
+        {paymentId ? (
+          <p>
+            Payment <code>{paymentId}</code>
+          </p>
+        ) : (
+          <div>
+            <label htmlFor="refund-payment-id">Payment ID</label>
+            <input
+              id="refund-payment-id"
+              type="text"
+              value={localPaymentId}
+              onChange={(e) => setLocalPaymentId(e.target.value)}
+            />
+          </div>
+        )}
       </header>
 
       {/* Eligibility status */}
@@ -707,7 +479,59 @@ export const RefundRequestForm: React.FC<RefundRequestFormProps> = ({
             {fieldErrors.reasonCode}
           </p>
         )}
+        {reasonCode === 'ProductDefect' && (
+          <p className="refund-rma-hint" data-testid="rma-hint">
+            RMA required: ProductDefect claims require a Return Merchandise Authorization (RMA) or photographic defect evidence.
+          </p>
+        )}
       </div>
+
+      {/* Refund amount (full vs partial) */}
+      {(maxAmount !== undefined || amount !== undefined) && (
+        <div>
+          <fieldset>
+            <legend>Refund amount</legend>
+            <label>
+              <input
+                type="radio"
+                name="refundMode"
+                value="full"
+                checked={refundMode === 'full'}
+                onChange={() => setRefundMode('full')}
+              />
+              Full refund{maxAmount ? ` (${formatStroops(maxAmount)} max)` : ''}
+            </label>
+            <label>
+              <input
+                type="radio"
+                name="refundMode"
+                value="partial"
+                checked={refundMode === 'partial'}
+                onChange={() => setRefundMode('partial')}
+              />
+              Partial refund
+            </label>
+            {refundMode === 'partial' && (
+              <div>
+                <label htmlFor="refund-partial-amount">Partial amount (stroops)</label>
+                <input
+                  id="refund-partial-amount"
+                  type="text"
+                  inputMode="numeric"
+                  value={partialAmount}
+                  onChange={(e) => setPartialAmount(e.target.value)}
+                  aria-invalid={fieldErrors.amount ? true : undefined}
+                />
+              </div>
+            )}
+          </fieldset>
+          {fieldErrors.amount && (
+            <p role="alert" data-testid="amount-error">
+              {fieldErrors.amount}
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Description */}
       <div>
