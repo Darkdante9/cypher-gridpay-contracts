@@ -9,6 +9,11 @@ export function safeStringify(value: unknown, space = 2): string {
   return JSON.stringify(value, bigIntReplacer, space);
 }
 
+export function shellEscape(value: string): string {
+  if (/^[A-Za-z0-9_./:@%+=,-]+$/.test(value)) return value;
+  return `'${value.replace(/'/g, `'\\''`)}'`;
+}
+
 export interface SnippetInput {
   contract: string;
   method: string;
@@ -40,7 +45,12 @@ print(result)`;
 export function generateCliSnippet(input: SnippetInput): string {
   const entries = Object.entries(input.args);
   const argStr = entries.length > 0
-    ? " " + entries.map(([k, v]) => `--${k} ${typeof v === "string" ? v : JSON.stringify(v, bigIntReplacer)}`).join(" ")
+    ? " " + entries
+        .map(([k, v]) => {
+          const raw = typeof v === "string" ? v : JSON.stringify(v, bigIntReplacer);
+          return `--${k} ${shellEscape(raw)}`;
+        })
+        .join(" ")
     : "";
   return `stellar contract invoke --id <CONTRACT_ID> --source <KEY> --network ${input.network} -- ${input.method}${argStr}`;
 }
